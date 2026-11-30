@@ -160,7 +160,8 @@ if [ -f $D/bdregion.sh ] && [ "$(opt bd_region)" = on ]; then
     disc(){ grep -q "^/dev/sr0 " /proc/mounts; }
     n=0; until disc || [ $n -ge 20 ]; do sleep 1; n=$((n+1)); done
     if disc; then sleep 10; log "bdregion: disc in the drive, armed after it loaded"; fi
-    run bdregion "Auto Region" sh $D/bdregion.sh on
+    run bdregion "Auto Region" sh $D/bdregion.sh on \
+      && [ -f $D/xtmenu.sh ] && [ "$(opt setup_extras)" != off ] && run xtmenu "Setup page" sh $D/xtmenu.sh live   # the page's live switch
   fi
 fi
 # boot message: what loaded, in the player's own tip popup. A failure is always shown; "all loaded" unless

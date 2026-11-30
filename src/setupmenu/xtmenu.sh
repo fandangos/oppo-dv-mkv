@@ -121,6 +121,12 @@ live)  # liblp.so gone (a disc plays) or loaded again at another address: the by
   loaded && [ "$(rd32 $((XM + 12)))" = 2 ] || { log "not on"; exit 0; }
   a=$(sh $D/dvhook.sh dvaddr 2>/dev/null); case "$a" in ''|*[!0-9]*) a=0;; esac
   f=$(sh $D/dvhook.sh fsaddr 2>/dev/null); case "$f" in ''|*[!0-9]*) f=0;; esac
-  wr32 $((XM + 144)) $a; wr32 $((XM + 176)) $f; log "live dv $a fs $f";;
+  # UOP Free and Auto Region (program bytes; Auto Region is armed after this page at boot, see dvmkv.sh)
+  UB=${OPPODV_UBI:-/mnt/ubi_boot}; ab=; [ -d $UB/autoABC ] && ab=1
+  uf=$ab; { [ -e $UB/UOPfree ] || [ -L $UB/UOPfree ] || [ -e $UB/bluray_uop ] || [ -L $UB/bluray_uop ]; } && uf=1
+  u=0; [ -f $D/uopfree.sh ] && [ -z "$uf" ] && u=$(sh $D/uopfree.sh addr 2>/dev/null); case "$u" in ''|*[!0-9]*) u=0;; esac
+  b=0; [ -f $D/bdregion.sh ] && [ -z "$ab" ] && b=$(sh $D/bdregion.sh addr 2>/dev/null); case "$b" in ''|*[!0-9]*) b=0;; esac
+  wr32 $((XM + 144)) $a; wr32 $((XM + 176)) $f; wr32 $((XM + 196)) $u; wr32 $((XM + 200)) $b
+  log "live dv $a fs $f uop $u bdr $b";;
 *) log "usage: sh xtmenu.sh on [VERSION] | live | status | check"; exit 2;;
 esac
