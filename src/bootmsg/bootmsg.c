@@ -14,6 +14,7 @@ __attribute__((section(".hdr"), used)) struct hdr bm = { 0x47534d42 };
 #define WGL_DO_CMD ((int (*)(u32, u32, void *, u32))0x00740230)              /* c_wgl_do_cmd, ARM */
 #define WGL_MOVE   ((int (*)(u32, int *, u32))0x007402f0)                   /* c_wgl_move, ARM */
 #define WGL_VIS    ((int (*)(u32, u32))0x007404cc)                          /* c_wgl_set_visibility, ARM: 0 shown, 2 hidden */
+#define WGL_SHOW   ((int (*)(u32, u32))0x007404d0)                          /* c_wgl_show, ARM: 0 show, 2 hide; repaints the place */
 #define SHOW_TMO   ((int (*)(u32, u32, u32, u32))0x00ac8345)                 /* widget show with timeout, Thumb */
 #define HIDE_CB    0x0080cd35u                                              /* _misc_dv_lock_tip_ui_timeout_cb_wgl */
 #define HIDE_CB2   0x0080cd81u                                              /* _misc_dv_lock_tip_ui_timeout_cb (timer) */
@@ -56,6 +57,7 @@ static void show(void)
     WGL_VIS(ICON, 2);
     r[0] = BAR_L; r[1] = bm.y; r[2] = BAR_R; r[3] = bm.y + BAR_H;
     WGL_MOVE(BAR, r, 0);
+    bm.ret2 = -2;                       // -2: the fallback timer was not needed (or did not exist)
     bm.ret = SHOW_TMO(FRAME, ms, 1, HIDE_CB);
     if (bm.ret != 0 && TIP_TIMER) {     // as the stock tip: its own timer hides it (the popup is already shown)
         TSTOP(TIP_TIMER);
@@ -64,9 +66,13 @@ static void show(void)
     bm.shows++;
 }
 
+// also hides the popup, as both stock hide callbacks do: c_wgl_show(FRAME, 2) (c_wgl_set_visibility only clears the flag
+// and repaints nothing). The show-with-timeout fails at boot (-1) and the tip's own timer did not hide it either, so
+// the message stayed on screen until something else drew over that place (reported by users)
 static void restore(void)
 {
     int r[4] = { BAR_L, BAR_T, BAR_R, BAR_T + BAR_H };
+    WGL_SHOW(FRAME, 2);
     WGL_MOVE(BAR, r, 0);
     WGL_VIS(ICON, 0);
 }

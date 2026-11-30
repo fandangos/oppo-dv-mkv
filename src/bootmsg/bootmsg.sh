@@ -12,13 +12,14 @@ BM=$((${OPPODV_BMADDR:-0x1c07800})); HOOK=$((BM + 0xa1)); GOT=$((0x11d9224)); MA
 Y=437   # bar top inside the tip frame (frame at 100,43): the 120-pixel bar is centred on a 1080-line screen
 # fingerprints (file offset:length:md5 of the running program): the stock tip function, its two hide callbacks,
 # the show-with-timeout helper, the code that creates the bar (its place is restored), the exported stubs used
-# (c_strlen, c_uc_ps_to_w2s, c_uc_w2s_strlen, c_wgl_do_cmd, c_wgl_move, c_wgl_set_visibility, x_timer_start/stop)
+# (c_strlen, c_uc_ps_to_w2s, c_uc_w2s_strlen, c_wgl_do_cmd, c_wgl_move, c_wgl_set_visibility, c_wgl_show,
+# x_timer_start/stop)
 # and the usleep PLT entry (it loads the GOT slot above), handle_get_type_obj (the text is made multi-line)
 FPS="0x804dcc:784:061a4c0531374fd13930d82c6c9693da 0x804d34:152:adedffa57181ff57f7d263c0281be4df
 0xac0344:64:68b6fdde3e8a9a935eacd25385f6a74f 0x80bf88:352:a00f5c700f3de36e6f0acd91476c685f
 0x46dea0:4:c02c38205cb82ae53592508e0cdca354 0x62dddc:4:df8266e7356e8c9f70b52c728edc0714
 0x62dde8:4:6bd64aeb3183bf90adf086bfea3856d7 0x738230:4:24b4a87b14675a54d0a4aea707bb462c
-0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9
+0x7382f0:4:964b9281e740bbf5bb9145d1fc2dd711 0x7384cc:4:8f8864c066528789a4678b5e9b1c5cc9 0x7384d0:4:0c13236aaac518a395f048427147d4cc
 0xb62dfc:8:f07e5b7e8ead5b32260b676cde94804c 0x2a94c:12:f026759f7f63d653e81d170c8e1304f2
 0x77cccc:8:7a54d48576bf86d797e22ce427b0608a"
 log(){ echo "$*"; }

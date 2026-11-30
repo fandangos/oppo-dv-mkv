@@ -11,3 +11,4 @@ llvm-objcopy -O binary build/bootmsg.elf build/bootmsg.bin
 U=$(llvm-nm -u build/bootmsg.elf); [ -z "$U" ] || { echo "undefined symbols: $U"; exit 1; }
 llvm-nm -n build/bootmsg.elf
 ls -l build/bootmsg.bin; md5sum build/bootmsg.bin
+[ $(wc -c < build/bootmsg.bin) -le 768 ] || { echo "bootmsg.bin is over 768 bytes: it would overwrite the Extras page loader at 0x1c07b00"; exit 1; }
