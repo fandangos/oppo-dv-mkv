@@ -105,10 +105,6 @@ EOM
   sh /tmp/oppodv-bootmon.sh $P $D/bootmon.log </dev/null >/dev/null 2>&1 &
   log "boot debugging: boot.log, bootmon.log"
 fi
-# Auto Region: early, before a disc in the tray starts (its BD-J asks for the region through the hook's gate)
-if [ -f $D/bdregion.sh ] && [ "$(opt bd_region)" = on ]; then
-  a=$(abc); if [ -n "$a" ]; then log "bdregion: off ($a is installed and switches the region)"; else run bdregion "Auto Region" sh $D/bdregion.sh on; fi
-fi
 # video options at once (they patch the program itself, no library needed): the player picks its first HDMI output
 # (home menu refresh) a few seconds after it starts and keeps it until something is played
 [ -f $D/vidopt.sh ] && run video "video options" sh $D/vidopt.sh apply $D/options.txt   # 25p/30p, menu refresh, default language
@@ -153,6 +149,19 @@ fi
 if [ -f $D/extsub.sh ]; then
   if [ "$(opt ext_subs)" = off ]; then log "extsub: off (ext_subs = off)"
   else run extsub "external subtitles" sh $D/extsub.sh on; fi
+fi
+# Auto Region: LAST, once the drive is quiet. Armed at ~3 s while the player was still reading a disc left in the tray,
+# the boot hung (2026-11-26/27, restart loops at power-on). A disc mounted by now: 10 s more for the player to finish
+# with it; none: up to 20 s for one still spinning up. A region-locked disc that was in the tray at power-on may then
+# need an eject and reload to get its region.
+if [ -f $D/bdregion.sh ] && [ "$(opt bd_region)" = on ]; then
+  a=$(abc); if [ -n "$a" ]; then log "bdregion: off ($a is installed and switches the region)"
+  else
+    disc(){ grep -q "^/dev/sr0 " /proc/mounts; }
+    n=0; until disc || [ $n -ge 20 ]; do sleep 1; n=$((n+1)); done
+    if disc; then sleep 10; log "bdregion: disc in the drive, armed after it loaded"; fi
+    run bdregion "Auto Region" sh $D/bdregion.sh on
+  fi
 fi
 # boot message: what loaded, in the player's own tip popup. A failure is always shown; "all loaded" unless
 # boot_message = off. In the background: it waits until the popup has gone again (about 10 s).
