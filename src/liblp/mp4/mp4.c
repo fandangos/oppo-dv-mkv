@@ -1279,6 +1279,7 @@ static CAVE7 u32 zfam(u32 k) { return k == ('z' << 8 | 'h') || k == ('z' << 8 | 
  * first switch-on is replaced: the target language is the Subtitle Language, or the player's menu language for Auto;
  * with forced_subs on, the forced track (FlagForced) in that language, else no subtitles; with it off (Auto only),
  * the track in that language with the Default flag, else the first one, else the player's choice. */
+typedef int (*spsw_t)(u32 *w, u32 a, u32 b, u32 show);
 CAVE8 void mkv_chg(u8 *x, u8 *prm, u32 base) {
     volatile struct ml *m = ML(base);
     if (m->arm != 1 || !prm[5]) return;
@@ -1302,7 +1303,14 @@ CAVE8 void mkv_chg(u8 *x, u8 *prm, u32 base) {
         if (r > rank) { rank = r; best = j + 1; }
     }
     if (best) prm[4] = best;
-    else if (m->fopt) { prm[4] = 0; prm[5] = 0; }
+    else if (m->fopt) {
+        /* off. The proxy ignores it (it is still "off" itself) and the stock start track already runs in the decoder:
+         * hide it as the stock off does, CLpMpcWrapper::mrSwitchSP(0, 0, 0) (vtable +0x2c). Without this the first track
+         * showed while the menus said off (issue #18: Subtitle Language = Auto, PGS). */
+        prm[4] = 0; prm[5] = 0;
+        u32 *w = *(u32 **)(x + X_WRAPPER);
+        if (w) ((spsw_t)(*(u32 **)w)[0x2c / 4])(w, 0, 0, 0);
+    }
     m->arm = 0x80 | best;
 }
 
