@@ -19,6 +19,13 @@ PREV=${OPPODV_PREV:-/mnt/ubi_boot/bdpprog.prev}
 [ -f $PREV ] && PLAYER=$PREV
 # Replacement resources name:md5 - each swapped into /res only if its md5 matches (RAM only: /res is rebuilt at boot)
 RES="image_bdp83.bin:44bedb87bacfc5217ec22cffd2b18295 bdpaudec.db:31b1901fc4114ea4911ff04757959651 font.bin:6b363141da37336f88009ace6dd9a9be"
+# Boot trail in wrapper.log (its last ~150 lines kept): every start of this wrapper gets a number (bootnum), with the
+# uptime, bootcount and disable state, and every player exit its rc and run time - a start without an "exit" line is a
+# boot that hung or lost power. The player's clock is often not set: the uptime is what counts.
+B=$(cat $D/bootnum 2>/dev/null); case "$B" in ''|*[!0-9]*) B=0;; esac; B=$((B+1)); echo $B > $D/bootnum
+wl(){ echo "#$B up=$(cut -d' ' -f1 /proc/uptime) $(date '+%F %T') $*" >> $D/wrapper.log; }
+L=$(sed -n '$=' $D/wrapper.log 2>/dev/null); [ "${L:-0}" -gt 200 ] && sed -i "1,$((L-150))d" $D/wrapper.log
+wl "start bootcount=$(cat $D/bootcount 2>/dev/null || echo 0)$([ -e $D/disable ] && echo ' disable')"; sync
 MODS=0
 if [ ! -e $D/disable ]; then
   N=$(cat $D/bootcount 2>/dev/null); N=${N:-0}
@@ -42,6 +49,7 @@ if [ ! -e $D/disable ]; then
         [ "$(md5sum $D/$f 2>/dev/null | cut -d' ' -f1)" = "$m" ] && ln -sf $D/$f /res/$f
       done
     fi
+    mv -f $D/dvmkv.log $D/dvmkv.log.1 2>/dev/null   # the previous boot's log, for boots that did not end well
     [ -f $D/dvmkv.sh ] && sh $D/dvmkv.sh > $D/dvmkv.log 2>&1 &
   fi
 fi
@@ -49,6 +57,7 @@ T0=$(cut -d. -f1 /proc/uptime)
 $PLAYER "$@"
 RC=$?
 T1=$(cut -d. -f1 /proc/uptime)
+wl "exit rc=$RC after $((T1-T0))s mods=$MODS"; sync
 case "$RC" in
   0|2|3|4|5|6|7|9|11) [ $MODS = 1 ] && rm -f $D/bootcount && sync;;   # a normal exit: this boot did not hang
   *) if [ $MODS != 0 ] && [ $((T1-T0)) -lt 120 ]; then
