@@ -22,7 +22,7 @@ FPS="0x804dcc:784:061a4c0531374fd13930d82c6c9693da 0x804d34:152:adedffa57181ff57
 0xb62dfc:8:f07e5b7e8ead5b32260b676cde94804c 0x2a94c:12:f026759f7f63d653e81d170c8e1304f2
 0x77cccc:8:7a54d48576bf86d797e22ce427b0608a"
 log(){ echo "$*"; }
-pid(){ ps | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
+pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 P=${OPPODV_PID:-$(pid)}; n=0
 while [ -z "$P" ] && [ "$CMD" = show ] && [ $n -lt 120 ]; do sleep 1; P=$(pid); n=$((n + 1)); done   # fail-safe boot: started early
 [ -n "$P" ] || { log "player not running"; exit 1; }

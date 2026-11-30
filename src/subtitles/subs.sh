@@ -34,7 +34,7 @@ CXUHD 0x4b859c:1904:2956edf1c52258d295ca41134a31af4b 0x8b9e10:240:b66af797c68525
 log(){ echo "$*"; }
 [ "$(md5sum $LIBLP | cut -d' ' -f1)" = $LIB_MD5 ] || { log "liblp.so md5 mismatch, subtitle patches skipped"; exit 1; }
 n=0; while :; do
-  P=${OPPODV_PID:-$(ps | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}
+  P=${OPPODV_PID:-$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}
   [ -n "$P" ] && B=$(grep liblp.so $PROC/$P/maps | awk '$2=="r-xp"{split($1,a,"-"); print a[1]; exit}')
   [ -n "$B" ] && break
   n=$((n+1)); [ $n -gt 120 ] && { log "player not found"; exit 1; }; sleep 1

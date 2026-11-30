@@ -33,7 +33,7 @@ US 0x84068c:124:7f73a3145933c2e868a33ca40305c55b 0xfe00e5:3:54ce99fa85c92b1d8767
 STOCK="
 CXUHD 0x82d3f2:90:c379dcf937d1b0d0f949d183a458b294 0x82d704:4:3c1c06cee0414aed6ab0c2f2a6eee9dc 0x120a355:4:87bff90c45422b7ad151c45e228ac681 BLUE-2-4-5-8   # CXUHD"
 log(){ echo "$*"; }
-P=${OPPODV_PID:-$(ps | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}; [ -n "$P" ] || { log "player not running"; exit 1; }
+P=${OPPODV_PID:-$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}; [ -n "$P" ] || { log "player not running"; exit 1; }
 X=$PROC/$P/exe; M=$PROC/$P/mem
 fp(){ o=${1%%:*}; r=${1#*:}; [ "$(dd if=$X bs=1 skip=$((o)) count=${r%%:*} 2>/dev/null | md5sum | cut -d' ' -f1)" = ${r#*:} ]; }
 LAY=; SITES=; OLDIFS=$IFS; IFS='

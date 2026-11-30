@@ -29,7 +29,7 @@ JUMP="0x944484:@ORIG@:@SITE@"
 JUMP2="0x946318:@ORIG2@:@SITE2@"
 LITS="0xc04628:@ORIG_MPE@:@LIT_MPE@ 0xc04630:@ORIG_XVID@:@LIT_XVID@ 0xc045cc:2324:3b24 0xc045d4:2524:3b24
 0xc04fea:72:49 0xc05110:@ORIG_XVID@:@LIT_NAME@ 0x1c004ac:@JB_ORIG@:@JB_SITE@"
-P=${OPPODV_PID:-$(ps | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}
+P=${OPPODV_PID:-$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}
 [ -n "$P" ] || { echo "player not running"; exit 1; }
 X=$PROC/$P/exe; M=$PROC/$P/mem
 fp(){ o=${1%%:*}; r=${1#*:}; [ "$(dd if=$X bs=1 skip=$((o)) count=${r%%:*} 2>/dev/null | md5sum | cut -d' ' -f1)" = ${r#*:} ]; }

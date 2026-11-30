@@ -54,6 +54,10 @@ fail(){ echo "FAILED: $*"; [ -n "$WROTE" ] && echo "The boot wrapper was not (re
   case "$DV_R" in installed*) DV_R=;; esac; case "$SUBS_R" in installed*) SUBS_R=;; esac; case "$MENU_R" in installed*) MENU_R=;; esac
   result; exit 1; }
 m5(){ md5sum "$1" 2>/dev/null | cut -d' ' -f1; }
+# a part's check, stdout + stderr, without the player's "Unknown HZ value! (94) Assume 100." lines: its ps (procps
+# 3.2.8) prints one on stderr when the CPU is busy (first boot after an update); the "= supported" tests below failed
+# on it and the update REMOVED the DLNA disc images and the boot message until a second install
+ck(){ o=$("$@" 2>&1); r=$?; printf '%s\n' "$o" | grep -v '^Unknown HZ value!'; return $r; }
 ours(){ grep -q "oppo-dv-mkv boot wrapper" $U/bdpprog 2>/dev/null; }
 overlay(){ grep -q "jb_overlay" $U/bdpprog 2>/dev/null; }   # jb_overlay mod (themes, ssh): we chain to it
 # autoABC's launcher (standalone Blu-ray region mod): refused since v2.4.1; still recognised to give it back on uninstall
@@ -61,7 +65,7 @@ autoabc(){ grep -q "^# AUTOABC_MKV_" ${1:-$U/bdpprog} 2>/dev/null; }
 # the mod a boot script belongs to (chain target): $1 = the file
 modname(){ autoabc $1 && echo autoABC || echo jb_overlay; }
 # the player program that is running now (the overlay runs its own copy, not /usr/local/bin/bdpprog.1)
-running(){ [ -n "$OPPODV_RUNMD5" ] && { echo $OPPODV_RUNMD5; return; }; p=$(ps | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'); [ -n "$p" ] && m5 /proc/$p/exe; }
+running(){ [ -n "$OPPODV_RUNMD5" ] && { echo $OPPODV_RUNMD5; return; }; p=$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'); [ -n "$p" ] && m5 /proc/$p/exe; }
 
 # --- supported firmware: Oppo UDP-203, jailbreak built on Oppo's v65 firmware ---
 # liblp.so is identical in every regional v65 firmware. The bdpdrv1 video driver is verified in memory by
@@ -104,19 +108,19 @@ if [ "$(m5 $LIBLP)" != $LIBLP_MD5 ]; then
   DV_WHY="liblp.so md5 $(m5 $LIBLP) is not the Oppo v65 one ($LIBLP_MD5) - unsupported firmware"; SUBS_WHY=$DV_WHY
 elif ! grep -q "^bdpdrv1 .* 0x7e8d3000 " $MODULES; then
   DV_WHY="bdpdrv1 kernel module not at 0x7e8d3000 - unsupported firmware"
-elif ! DVK=$($KCHECK 2>&1); then
+elif ! DVK=$(ck $KCHECK); then
   DV_WHY="video driver check: $(echo $DVK) (a driver dump helps to add support for it, see the README)"
 fi
 SCK=; MCK=; ICK=; BMCK=; PGK=; NCK=
 # DLNA disc images and the boot message patch the player program: where they are not supported they are left out
 # (the rest of the parts is installed as usual)
-[ -z "$DV_WHY" ] && [ -f $S/oppo-dv-mkv/dmrhook.sh ] && { ICK=$($ICHECK 2>&1) || ICK="no - $(echo $ICK)"; }
-[ -f $S/oppo-dv-mkv/bootmsg.sh ] && { BMCK=$($BMCHECK 2>&1) || BMCK="no - $(echo $BMCK)"; }
-[ -z "$DV_WHY" ] && [ -f $S/oppo-dv-mkv/xtmenu.sh ] && { PGK=$($PGCHECK 2>&1) || PGK="no - $(echo $PGK)"; }
-[ -z "$DV_WHY" ] && [ -f $S/oppo-dv-mkv/smbbr.sh ] && { NCK=$($NCHECK 2>&1) || NCK="no - $(echo $NCK)"; }
-[ -z "$SUBS_WHY" ] && [ -f $S/oppo-dv-mkv/subs.sh ] && { SCK=$($SCHECK 2>&1) || SUBS_WHY="$(echo $SCK) (a full dump helps to add support for it, see the README)"; }
+[ -z "$DV_WHY" ] && [ -f $S/oppo-dv-mkv/dmrhook.sh ] && { ICK=$(ck $ICHECK) || ICK="no - $(echo $ICK)"; }
+[ -f $S/oppo-dv-mkv/bootmsg.sh ] && { BMCK=$(ck $BMCHECK) || BMCK="no - $(echo $BMCK)"; }
+[ -z "$DV_WHY" ] && [ -f $S/oppo-dv-mkv/xtmenu.sh ] && { PGK=$(ck $PGCHECK) || PGK="no - $(echo $PGK)"; }
+[ -z "$DV_WHY" ] && [ -f $S/oppo-dv-mkv/smbbr.sh ] && { NCK=$(ck $NCHECK) || NCK="no - $(echo $NCK)"; }
+[ -z "$SUBS_WHY" ] && [ -f $S/oppo-dv-mkv/subs.sh ] && { SCK=$(ck $SCHECK) || SUBS_WHY="$(echo $SCK) (a full dump helps to add support for it, see the README)"; }
 MENU_NN=   # set to fpage.sh's "not needed: ..." message
-if [ -f $S/oppo-dv-mkv/fpage.sh ]; then MCK=$($MCHECK 2>&1); case $? in
+if [ -f $S/oppo-dv-mkv/fpage.sh ]; then MCK=$(ck $MCHECK); case $? in
   0) ;; 2) MENU_NN="not needed - $(echo ${MCK#not needed: })";;
   *) MENU_WHY="$(echo $MCK) (a full dump helps to add support for it, see the README)";; esac
 fi
@@ -126,18 +130,18 @@ if [ -e $S/CHECKONLY ]; then
   echo "uname:     $(uname -a)"
   echo "cmdline:   $(tr ' ' '\n' < /proc/cmdline | grep -E '^(BL_Ver|mem)=' | tr '\n' ' ')"
   echo "liblp.so:  $(m5 $LIBLP)  (needed $LIBLP_MD5)"
-  echo "bdpdrv1:   $($KCHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/bgfix.sh ] && echo "letterbox: $($BCHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/sarfix.sh ] && echo "pixel AR:  $($ACHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/arflag.sh ] && echo "SD flag:   $($FCHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/dvexit.sh ] && echo "DV exit:   $($XCHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/dvcm.sh ] && echo "DV metadata: $($CCHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/hvccfix.sh ] && echo "hvcC:      $($HCHECK 2>&1 | tr '\n' ' ')  (splitter: $(grep '^splitter ' $MODULES | cut -d' ' -f1,2,6))"
-  [ -f $S/oppo-dv-mkv/ftrfix.sh ] && echo "MP4 stop:  $($TCHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/mp4elfix.sh ] && echo "MP4 P7:    $($ECHECK 2>&1 | tr '\n' ' ')"
-  [ -f $S/oppo-dv-mkv/hdr10p.sh ] && echo "HDR10+:    $($PCHECK 2>&1 | tr '\n' ' ')"
+  echo "bdpdrv1:   $(ck $KCHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/bgfix.sh ] && echo "letterbox: $(ck $BCHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/sarfix.sh ] && echo "pixel AR:  $(ck $ACHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/arflag.sh ] && echo "SD flag:   $(ck $FCHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/dvexit.sh ] && echo "DV exit:   $(ck $XCHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/dvcm.sh ] && echo "DV metadata: $(ck $CCHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/hvccfix.sh ] && echo "hvcC:      $(ck $HCHECK | tr '\n' ' ')  (splitter: $(grep '^splitter ' $MODULES | cut -d' ' -f1,2,6))"
+  [ -f $S/oppo-dv-mkv/ftrfix.sh ] && echo "MP4 stop:  $(ck $TCHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/mp4elfix.sh ] && echo "MP4 P7:    $(ck $ECHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/hdr10p.sh ] && echo "HDR10+:    $(ck $PCHECK | tr '\n' ' ')"
   [ -f $S/oppo-dv-mkv/alacdec.bin ] && echo "audio db:  $(m5 $DBORIG)  (ALAC decoder swap needs 0abee82b1ea7bc77d3db30907355376b)"
-  [ -f $S/oppo-dv-mkv/vidopt.sh ] && echo "video options: $($VCHECK 2>&1 | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/vidopt.sh ] && echo "video options: $(ck $VCHECK | tr '\n' ' ')"
   [ -f $S/oppo-dv-mkv/isomusic.sh ] && echo "ISO under Music: $(sh $S/oppo-dv-mkv/isomusic.sh check 2>&1 | tr '\n' ' ')"
   echo "bdpprog.1: $(m5 $PLAYER)  (region player program, informative)"
   echo "running:   $RUN  (player program in use)"
@@ -232,16 +236,16 @@ CN=; [ -n "$CHAIN" ] && { ours && CN=$(modname $PREV) || CN=$(modname $U/bdpprog
 [ -n "$CHAIN" ] && ! ours && echo "$CN found: it keeps working, oppo-dv-mkv starts first and then hands over to it"
 echo "firmware: bdpprog.1 md5 $(m5 $PLAYER), running player program ${RUN:-unknown}"
 [ -n "$MENU" ] && [ -n "$MENU_NN" ] && { echo "  factory menu shortcut $MENU_NN"; MENU=; MENU_R=$MENU_NN; }
-[ -n "$DV" ] && [ -z "$DV_WHY" ] && echo "video driver: $DVK" && echo "black letterbox bars: $($BCHECK 2>&1)" \
-  && echo "non-square pixels (stretched to 16:9): $($ACHECK 2>&1)" \
-  && echo "4:3 / 16:9 flag in Source Direct (SD): $($FCHECK 2>&1)" \
-  && echo "Dolby Vision off after playback: $($XCHECK 2>&1)" \
-  && echo "TV-led Dolby Vision metadata (CM 2.9 / CM 4.0): $($CCHECK 2>&1)" \
-  && echo "MKVs without VPS/SPS/PPS in the hvcC: $($HCHECK 2>&1)" \
-  && echo "next file after a stopped MP4 with audio: $($TCHECK 2>&1)" \
-  && echo "profile 7 MP4s that stop after a second: $($ECHECK 2>&1)" \
-  && echo "HDR10+: $($PCHECK 2>&1)" \
-  && echo "video options: $($VCHECK 2>&1 | tr '\n' ' ')"
+[ -n "$DV" ] && [ -z "$DV_WHY" ] && echo "video driver: $DVK" && echo "black letterbox bars: $(ck $BCHECK)" \
+  && echo "non-square pixels (stretched to 16:9): $(ck $ACHECK)" \
+  && echo "4:3 / 16:9 flag in Source Direct (SD): $(ck $FCHECK)" \
+  && echo "Dolby Vision off after playback: $(ck $XCHECK)" \
+  && echo "TV-led Dolby Vision metadata (CM 2.9 / CM 4.0): $(ck $CCHECK)" \
+  && echo "MKVs without VPS/SPS/PPS in the hvcC: $(ck $HCHECK)" \
+  && echo "next file after a stopped MP4 with audio: $(ck $TCHECK)" \
+  && echo "profile 7 MP4s that stop after a second: $(ck $ECHECK)" \
+  && echo "HDR10+: $(ck $PCHECK)" \
+  && echo "video options: $(ck $VCHECK | tr '\n' ' ')"
 [ -n "$SUBS" ] && [ -z "$SUBS_WHY" ] && echo "subtitles: $(echo $SCK)"
 [ -n "$MENU" ] && [ -z "$MENU_WHY" ] && echo "factory menu: $(echo $MCK)"
 ISO=; [ -n "$DV" ] && [ -z "$DV_WHY" ] && [ "$ICK" = supported ] && ISO=1

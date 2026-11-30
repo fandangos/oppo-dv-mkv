@@ -16,7 +16,7 @@ FPS="0x14e224:200:9d673529630926897bb00ed1211dba76 0x158be0:336:6151e2e34209251c
 0x11d5728:20:50b09bad8b5278a65e5627430cd33cbd"
 BODY="@BODY@"
 HOOKS="@HOOKS@"   # last in, first out
-P=${OPPODV_PID:-$(ps | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}; [ -n "$P" ] || { echo "player not running"; exit 1; }
+P=${OPPODV_PID:-$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}; [ -n "$P" ] || { echo "player not running"; exit 1; }
 X=$PROC/$P/exe; M=$PROC/$P/mem
 fp(){ o=${1%%:*}; r=${1#*:}; [ "$(dd if=$X bs=1 skip=$((o)) count=${r%%:*} 2>/dev/null | md5sum | cut -d' ' -f1)" = ${r#*:} ]; }
 for f in $FPS; do fp $f || { echo "ISO files under Music: not supported on this player program"; exit 1; }; done
