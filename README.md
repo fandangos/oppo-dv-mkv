@@ -755,6 +755,12 @@ instructions that differ and where the driver keeps its data), which often show 
 a driver dump. If you try a jailbreak other than RU 65-0131, please share the report (it contains md5s and kernel
 information, no personal data) by opening an issue.
 
+**For a bug report** (since v2.4.3): the check zip also copies the installed version's logs to a folder
+`oppo-dv-mkv-logs` on the stick: `dvmkv.log` (this boot and the previous one), `wrapper.log` (every start and exit of
+the player), the options and language list, and `state.txt` (installed files with md5s, running processes, kernel
+modules). Run it right after the problem, before the player is unplugged, zip that folder together with
+`oppo-dv-mkv.log` and attach it to the issue. No personal data is in it, apart from file names that show up in the logs.
+
 ### Helping to support another firmware (full dump)
 
 If the check or the installer says a part is not supported on your player (`module fingerprint mismatch`,

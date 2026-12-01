@@ -170,6 +170,19 @@ if [ -e $S/CHECKONLY ]; then
     HEAD="compatibility check: NOT COMPATIBLE, the installer would install nothing (nothing was changed)"
   else echo "VERDICT: COMPATIBLE - the parts marked yes can be installed"
     HEAD="compatibility check (nothing was changed): the parts marked yes can be installed"; fi
+  # logs for a bug report, next to the result file on the stick (read only on the player)
+  LG=${R%/*}/oppo-dv-mkv-logs; rm -rf $LG
+  if mkdir -p $LG; then
+    for f in dvmkv.log dvmkv.log.1 wrapper.log boot.log boot.log.1 bootmon.log bootmon.log.1 options.txt languages.txt bootcount disable; do
+      [ -f $D/$f ] && cp $D/$f $LG/; done
+    { echo "oppo-dv-mkv $VERSION check, uptime $(cut -d' ' -f1 /proc/uptime)s"
+      echo "--- ls -la $U"; ls -la $U 2>&1; echo "--- ls -la $D"; ls -la $D 2>&1
+      echo "--- ls -la $U/jb_overlay/bin"; ls -la $U/jb_overlay/bin 2>&1
+      echo "--- md5sum"; md5sum $U/bdpprog $PREV $D/* $PLAYER $LAUNCHER $LIBLP 2>/dev/null
+      echo "--- ps"; ps 2>/dev/null; echo "--- modules"; cat $MODULES 2>&1; echo "--- mounts"; cat /proc/mounts 2>&1; } > $LG/state.txt
+    sync; echo "logs for a bug report copied to the USB stick, folder oppo-dv-mkv-logs"
+    HEAD="$HEAD; logs copied to the folder oppo-dv-mkv-logs"
+  fi
   result; exit 0
 fi
 
@@ -228,6 +241,13 @@ fi
 # v2.4.0; two mods patching the same places, each with its own version checks, is what broke players before)
 ABC=; [ -d $U/autoABC ] && ABC="autoABC $(head -c 20 $U/autoABC/BUILD_ID 2>/dev/null | tr -cd '0-9A-Za-z._-')"
 UOPF=; { [ -e $U/UOPfree ] || [ -L $U/UOPfree ] || [ -e $U/bluray_uop ] || [ -L $U/bluray_uop ]; } && UOPF="standalone UOPfree"
+# autoABC also wraps jb_overlay's brick_monitor (original kept as brick_monitor.autoABC_real_*). An uninstaller that
+# stopped half way can leave that wrapper active without the autoABC folder; only the renamed copy is harmless.
+JB=$U/jb_overlay/bin; ABCR=$(ls -d $JB/brick_monitor.autoABC_real_* 2>/dev/null | head -n 1)
+if [ -n "$ABCR" ]; then
+  if grep -qi autoabc $JB/brick_monitor 2>/dev/null; then ABC=${ABC:-"autoABC (its early boot wrapper is still active: $JB/brick_monitor)"}
+  else echo "note: ${ABCR#$U/} is left over from autoABC's uninstaller (jb_overlay's own brick_monitor is back): harmless"; fi
+fi
 if ours && autoabc $PREV; then
   fail "oppo-dv-mkv is installed on top of autoABC, which is not supported any more (Auto Region and UOP Free are built in, Setup > Extras). Run the oppo-dv-mkv uninstall zip first (it gives the boot hook back to autoABC), then autoABC's own uninstaller, unplug the player for 10 seconds, then run this installer again."
 fi
