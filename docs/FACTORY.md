@@ -5,19 +5,19 @@ remote has. With the factory menu shortcut installed, the normal remote opens it
 
 1. Press **Setup** and open **Playback Setup**.
 
-|   English   | Deutch |  Russian |
+|   English   | Deutsch |  Russian |
 | :----------:   | :------: | :---------:  |
 | [![Main EN](./images/preview/main-en.png)](./images/main-en.png) | [![Main DE](./images/preview/main-de.png)](./images/main-de.png)| [![Main RU](./images/preview/main-ru.png)](./images/main-ru.png)
 
 2. Move the cursor to the **second item, Gapless Playback**. Do not press Enter.
 
-|   English   | Deutch |  Russian |
+|   English   | Deutsch |  Russian |
 | :----------:   | :------: | :---------:  |
 | [![Gap EN](./images/preview/gap-en.png)](./images/gap-en.png) | [![Gap DE](./images/preview/gap-de.png)](./images/gap-de.png) | [![Gap RU](./images/preview/gap-ru.png)](./images/gap-ru.png)
 
 3. Press **0 0 0 0**.
 
-|   English   | Deutch |  Russian |
+|   English   | Deutsch |  Russian |
 | :----------:   | :------: | :---------:  |
 | [![Factory EN](./images/preview/factory-en.png)](./images/factory-en.png) | [![Factory DE](./images/preview/factory-de.png)](./images/factory-de.png) | [![Factory RU](./images/preview/factory-ru.png)](./images/factory-ru.png)
 
