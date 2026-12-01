@@ -371,6 +371,26 @@ reads the first syncframe's bit stream information up to `addbsi`; its extension
 frame is searched behind the lace sizes). Code 8 for them too, from 0x3bac44 `mov r0, #6`. Its name is in our memory (ASCII
 0x757cd8 long, 0x757e50 short for the front display and IP control, UTF-16 0x757fc8) and `atmos_names` sets it for each
 file. 0x3c0894 `strbeq` (three, no Language element: language left empty) -> `bleq k_alang`: "eng".
+
+**Both kinds of Atmos in one file: a 2nd code, 0xe (HDCD).** Code 8 has one name per file (`atmos_names` w = 3 gave
+"Dolby Atmos" to both). With TrueHD Atmos and DD+ Atmos tracks in one file, `mkv_scan` sets bit 1 of `struct ml` +0xfd
+(`hd`; bit 0 = armed by `dvhook.sh`), code 8 is named for TrueHD and `mkv_thd` returns 0xe for the DD+ Atmos tracks
+(also through `mkv_aelm`, the long-press panel). 0xe is HDCD's code: the audio-name switch at 0x8f4100 (`tbb` on
+code - 2) maps it to "HDCD"; `eMapAudioCodec2Ctrl` (liblp 0x4ca59c) gives it decoder control 0 like 6, 8 and 0x1a, and
+the program's other 7 pointers to "HDCD" (0x10a45db, inside "DISC_TYPE_HDCD") are disc-type texts, not audio codes.
+Tested: DD+ Atmos as 0xe plays as a bitstream (the receiver showed Dolby Atmos). HDCD CDs play while liblp is unloaded,
+so the names cannot live in liblp: they are a 0x180-byte block in the player program's RWX `.text1` at 0x1c07580
+(between the DLNA ISO hook's data, which ends at 0x1c074e4, and `rowstub` at 0x1c07700): the texts in use, the stock
+texts, the Atmos texts (0x80 each: "HDNM", long ASCII +4, short +0x20, info panel +0x30, UTF-16 +0x44). The program's 5
+generic name functions' pointers to "HDCD" (next to the SDDS ones; RU 0x7d99f0, 0x7da33c, 0x7df678, 0xa72e64 short,
+0x8f4314 long), the long-press panel's slot 0xe (0x100f7b8, "LPCM" filler -> +0x30) and osdmsg string 743 ("HDCD" in
+all 12 languages; the info bar and audio menu; the stock pointers are kept in `/tmp/dvhook-sHD.bin`) point at the
+block in use. `hd_set` (main blob) copies the Atmos texts in at `mkv_start` of such a file and the stock texts back
+at `mkv_dtor` of the playing proxy (stop, end, destroy), so an HDCD CD always reads "HDCD" / "LPCM", also with liblp
+gone or after `dvhook.sh off`. The 6 places per program follow the SDDS ones in each `PLAY` line (porting: the first
+pointer to a "HDCD" string after each SDDS pointer; the panel's slot 0xe = slot 8 + 0x18). `dvhook.sh on` arms code
+0xe only with `.text1` mapped, the block zero or ours, every place stock or ours and string 743 "HDCD" in all 12
+languages; else it says "one name for both kinds" and both stay "Dolby Atmos" (stock programs without `.text1`).
 Subtitle menu rows: player program 0xa93b88 (RU; one address per program in `ROWS`, 22 bytes and the string table literal
 checked) where a row's text gets its final " ": jump to `r_row` -> `sub_row`, which appends the CodecID's format and osdmsg
 string 1058 ("Forced", translated) while an MKV plays.

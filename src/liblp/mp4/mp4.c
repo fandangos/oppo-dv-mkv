@@ -925,9 +925,11 @@ struct ml {
     u32 atmos[4];    /* track numbers (< 128) of TrueHD tracks with Atmos (thd_scan) */
     u32 proxy;       /* (+0xf8) the MKV proxy of the file playing (mkv_start), 0 once it is stopped or destroyed (mkv_dtor) */
     u8 hopt;         /* (+0xfc) options: bit 0 hdr10plus = off, bit 1 dynamic_hdr = hdr10plus (dvhook.sh h10, Setup > Extras) */
+    u8 hd;           /* (+0xfd) audio code 0xe (HDCD) as a 2nd Atmos name: bit 0 armed (dvhook.sh), bit 1 the last file scanned
+                        has both kinds of Atmos track (its Dolby Digital Plus ones get 0xe), bit 2 the names hold "Dolby DD+ Atmos" */
 };
 #define ML(base) ((volatile struct ml *)((base) + ML_VA))
-_Static_assert(sizeof(struct ml) <= 0x100 && __builtin_offsetof(struct ml, fopt) == 0x29 && __builtin_offsetof(struct ml, hopt) == 0xfc && __builtin_offsetof(struct ml, fn_sub) == 0x2c, "struct ml: fits before dvhook's state; mkinstall.py");
+_Static_assert(sizeof(struct ml) <= 0x100 && __builtin_offsetof(struct ml, fopt) == 0x29 && __builtin_offsetof(struct ml, hopt) == 0xfc && __builtin_offsetof(struct ml, hd) == 0xfd && __builtin_offsetof(struct ml, fn_sub) == 0x2c, "struct ml: fits before dvhook's state; mkinstall.py");
 struct mt { u8 num, type, def, forced; u16 key; u8 thd, rsv; };
 
 /* EBML element header at b[*i] (n bytes): ID with its marker, size; 0 = bad / unknown size / past the end */
@@ -1158,8 +1160,23 @@ static CAVE5 void thd_scan(u8 *p, u64 pos, u32 *thd, u32 base) {
         pos += hl + sz;
     }
 }
+/* ---- a 2nd Atmos name: audio code 0xe (HDCD) ----
+ * Code 8 has one name per file. A file with TrueHD Atmos AND Dolby Digital Plus Atmos tracks gives the latter code 0xe,
+ * HDCD's, whose name pointers (and osdmsg string) dvhook.sh points at the block below. HDCD CDs use that code too, and
+ * the player unloads liblp while a disc plays: so the block is in the player program's own RWX .text1, and holds the
+ * stock texts except while such a file plays (hd_set 1 from mkv_start, 0 from mkv_dtor), copied from the two templates
+ * dvhook.sh writes after it. */
+#define HD_VA    0x1c07580u   /* 3 x 0x80: in use, stock texts, Atmos texts; each "HDNM", long ASCII +4 (28), short ASCII
+                                 +0x20 (16), info panel +0x30 (20), UTF-16 +0x44 (26 characters) */
+static __attribute__((noinline)) void hd_set(u32 on, u32 base) {
+    volatile struct ml *m = ML(base);
+    if (on ? (m->hd & 3) != 3 : !(m->hd & 4)) return;
+    volatile u32 *h = (volatile u32 *)HD_VA;
+    for (u32 k = 0; k < 32; k++) h[k] = h[(on ? 64 : 32) + k];
+    m->hd = on ? m->hd | 4 : m->hd & ~4;
+}
 /* CLpMkvMediaManagerProxy::mrStop, mrUnInit (vtable) and ~ (vtable, PLT): forget it. The proxy outlives a stop. */
-CAVE7 void mkv_dtor(u32 x, u32 base) { volatile struct ml *m = ML(base); if (m->proxy == x) m->proxy = 0; }
+CAVE7 void mkv_dtor(u32 x, u32 base) { volatile struct ml *m = ML(base); if (m->proxy == x) { m->proxy = 0; hd_set(0, base); } }
 /* CLpMpcWrapper::vMsgAElmStrmCallback, after mrMapPBACodeMode (the audio the decoder reports; the long-press info
  * panel): decoder type 6 (MLP / TrueHD) gives "MLP". While an MKV plays on this wrapper, its TrueHD track gets the
  * same name as in the menus (mkv_thd: Dolby TrueHD, or Dolby Atmos). Disc MLP (DVD-Audio) keeps its name. */
@@ -1177,17 +1194,18 @@ CAVE7 void mkv_aelm(u32 w, u32 *code, u32 dt, u32 base) {
     if ((u32)p == m->parser) *code = mkv_thd(p, x[X_AUD], base, dd ? c : 0x1a);
 }
 /* CLpMkvParser::eMapPBAudioCodec, A_TRUEHD (0x3bac6c) and A_EAC3 (0x3bac44; r5 = parser, r6 = audio record): the
- * code (0x1a, 6), or 8 for Atmos */
+ * code (0x1a, 6), or 8 for Atmos (0xe for Dolby Digital Plus Atmos in a file that also has TrueHD Atmos, hd_set) */
 CAVE7 u32 mkv_thd(u8 *p, u32 idx, u32 base, u32 code) {
     volatile struct ml *m = ML(base);
     if ((u32)p != m->parser || idx >= 10 || !m->fn_sub) return code;   /* fn_sub 0: not our player program, code 8 is "SDDS" there */
     u32 num = *(u32 *)(*(u8 **)(p + K_TRK) + 400 + idx * 0xa0 + 0x20);
-    return num < 128 && m->atmos[num >> 5] >> (num & 31) & 1 ? 8 : code;
+    if (num >= 128 || !(m->atmos[num >> 5] >> (num & 31) & 1)) return code;
+    return code != 0x1a && m->hd & 2 ? 0xe : 8;
 }
 
 CAVE8 void mkv_scan(u8 *p, u32 lo, u32 hi, u32 base) {
     volatile struct ml *m = ML(base); volatile struct st *s = ST(base);
-    m->parser = 0; m->sel = 0; m->rd = 0; m->nst = 0; m->h10 = 0; m->hits[0]++;
+    m->parser = 0; m->sel = 0; m->rd = 0; m->nst = 0; m->h10 = 0; m->hits[0]++; m->hd &= ~2;
     for (u32 j = 0; j < 4; j++) { m->skip[j] = 0; m->atmos[j] = 0; }
     for (u32 j = 0; j < 32; j++) m->snum[j] = 0;
     if (hi || !lo || lo > MKMAX) return;
@@ -1217,6 +1235,7 @@ CAVE8 void mkv_scan(u8 *p, u32 lo, u32 hi, u32 base) {
     for (u32 k = 0; k < n; k++) if (t[k].type == 2 && (t[k].thd == 1 || t[k].thd == 2) && t[k].num) { any = 1; thd[(t[k].num >> 5) + (t[k].thd == 2 ? 4 : 0)] |= 1u << (t[k].num & 31); }
     if (any) {
         thd_scan(p, pos + lo, thd, base);
+        if (thd[8] == 3 && m->hd & 1) { m->hd |= 2; thd[8] = 1; }   /* both kinds: code 8 is TrueHD's, 0xe DD+'s */
         if (thd[8]) atmos_names(thd[8], base);
         *(volatile u64 *)(p + K_POS) = pos; *(volatile u32 *)(p + K_BUFLEFT) = 0;
     }
@@ -1267,6 +1286,7 @@ CAVE8 void mkv_start(u8 *x, const u8 *f, u32 base) {
     volatile struct ml *m = ML(base);
     u16 v = 0xffff, o = 0xffff;
     m->arm = 0; m->sublang = 0xffffffff; m->proxy = (u32)x;
+    hd_set(1, base);
     if (!m->fn_sub || ((cfg16_t)m->fn_sub)(&v) || ((cfg16_t)m->fn_osd)(&o)) return;
     m->sublang = (u32)v << 16 | o;
     m->arm = v == SUBLANG_AUTO || (m->fopt && v < SUBLANG_OFF);   /* else the player's own choice stays */

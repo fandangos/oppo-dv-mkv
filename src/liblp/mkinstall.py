@@ -57,6 +57,16 @@ CAVE10_ORIG = '73402de944629fe5f6a8f0eb40329fe5'          # its first 16 bytes i
 ML, MLLEN = 0x757d00, 0x100                              # mp4.c struct ml (MKV language list)
 NLONG, NSHORT, NWIDE = 0x757cd8, 0x757e50, 0x757fc8       # mp4.c atmos_names: the Atmos name (bss slack): ASCII 25, ASCII 16, UTF-16 50 bytes
 ST2, ST2LEN = 0x757e80, 0x144                            # mp4.c struct st
+# audio code 0xe (HDCD) as the name of Dolby Digital Plus Atmos in files with both kinds of Atmos track (mp4.c hd_set): its
+# names live in the player program's .text1 (HDCD CDs play while liblp is unloaded): in use, stock texts, Atmos texts
+HD, HDLEN, HDID = 0x1c07580, 0x180, 743                  # after the DLNA ISO hook's data (0x1c074e4), before rowstub; osdmsg string
+def hdblk(lng, sht, inf, wide):
+    b = b'HDNM' + lng.encode().ljust(28, b'\0') + sht.encode().ljust(16, b'\0') + inf.encode().ljust(20, b'\0') + wide.encode('utf-16-le').ljust(52, b'\0')
+    assert len(lng) < 28 and len(sht) < 16 and len(inf) < 20 and len(wide) < 26 and len(b) == 0x78
+    return b.ljust(0x80, b'\0')
+hdstock = hdblk('HDCD', 'HDCD', 'LPCM', 'HDCD')
+hdblob = hdstock + hdstock + hdblk('Dolby DD+ Atmos', 'DD+ Atmos', 'Dolby DD+ Atmos', 'Dolby DD+ Atmos')
+assert len(hdblob) == HDLEN and HD >= 0x1c074e4 and HD + HDLEN <= RS and f'#define HD_VA    {HD:#x}u' in open('mp4/mp4.c').read()
 assert len(blob) <= 0x400 and len(blob2) <= CAVE2_LEN and len(blob3) <= CAVE3_LEN and len(blob4) <= CAVE4_LEN and len(blob5) <= CAVE5_LEN and len(blob6) <= CAVE6_LEN and len(blob7) <= CAVE7_LEN and len(blob8) <= CAVE8_LEN and len(blob9) <= CAVE9_LEN and len(blob10) <= CAVE10_LEN and 0x757cd4 <= NLONG and NLONG + 25 <= ML and ML + MLLEN <= ST and ST + STLEN <= NSHORT and NSHORT + 16 <= ST2 and ST2 + ST2LEN <= NWIDE and NWIDE + 50 <= 0x758000
 hx = lambda b: ''.join('\\x%02x' % c for c in b)
 
@@ -200,16 +210,17 @@ n=0; while [ "$(rd $((B + {RELOC_VA:#x})) 4)" = {RELOC_RAW} ]; do
 [ $n -gt 0 ] && echo "waited $n s for the player to finish loading liblp.so"
 # What is used in the player program, per program (src/porting/findnames.py): name, settings getters (address:bytes:
 # a_cfg_get_subtitlelanguage, a_cfg_get_osdlanguage), language table, osdmsg string table, and the places naming audio
-# code 8 (address:stock bytes:stock value; the last one = the long-press info panel's table, "LPCM" filler)
+# code 8 (address:stock bytes:stock value; the last one = the long-press info panel's table, "LPCM" filler), then the
+# same 6 places for code 0xe (HDCD; the name functions' pointers next to SDDS', the info panel's slot 0xe, "LPCM" too)
 PLAY="
-RU 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99dc:19f6fd00:0xfdf619 0x7da328:19f6fd00:0xfdf619 0x7df664:19f6fd00:0xfdf619 0x8f4300:19f6fd00:0xfdf619 0xa72e50:19f6fd00:0xfdf619 0x100f7a0:cc81ff00:0xff81cc   # RU-jb RU-ovl RU USA-jb
-EU 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d9a14:51f6fd00:0xfdf651 0x7da360:51f6fd00:0xfdf651 0x7df69c:51f6fd00:0xfdf651 0x8f4330:51f6fd00:0xfdf651 0xa72e80:51f6fd00:0xfdf651 0x100f7d8:0482ff00:0xff8204   # EU
-AU 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99dc:21f6fd00:0xfdf621 0x7da328:21f6fd00:0xfdf621 0x7df664:21f6fd00:0xfdf621 0x8f4308:21f6fd00:0xfdf621 0xa72e58:21f6fd00:0xfdf621 0x100f7a8:d481ff00:0xff81d4   # AU
-CN 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99d4:09f6fd00:0xfdf609 0x7da320:09f6fd00:0xfdf609 0x7df65c:09f6fd00:0xfdf609 0x8f42e8:09f6fd00:0xfdf609 0xa72e38:09f6fd00:0xfdf609 0x100f790:bc81ff00:0xff81bc   # CN
-TW 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99ac:f1f5fd00:0xfdf5f1 0x7da2f8:f1f5fd00:0xfdf5f1 0x7df634:f1f5fd00:0xfdf5f1 0x8f42d8:f1f5fd00:0xfdf5f1 0xa72e28:f1f5fd00:0xfdf5f1 0x100f778:a481ff00:0xff81a4   # TW
-JP 0x7ba668:37b5054601aa3a200df10201f8f718fc 0x7ba3dc:37b5054601aa37200df10201f8f75efd 0x125b068 0x1a5ecdc 0x7d99f0:f1fafd00:0xfdfaf1 0x7da338:f1fafd00:0xfdfaf1 0x7df674:f1fafd00:0xfdfaf1 0x8f4364:f1fafd00:0xfdfaf1 0xa72ec0:f1fafd00:0xfdfaf1 0x100fc98:a486ff00:0xff86a4   # JP
-US 0x7ba648:37b5054601aa3a200df10201f8f72afc 0x7ba3bc:37b5054601aa37200df10201f8f770fd 0x125b068 0x1a5ecdc 0x7d99dc:d1fefd00:0xfdfed1 0x7da328:d1fefd00:0xfdfed1 0x7df664:d1fefd00:0xfdfed1 0x8f4618:d1fefd00:0xfdfed1 0xa73670:d1fefd00:0xfdfed1 0x10100a0:cc8aff00:0xff8acc   # US
-CXUHD 0x7ad1a4:37b5054601aa3a200df10201faf73ef9 0x7acf18:37b5054601aa37200df10201faf784fa 0x122bb00 0x1a2e05c 0x7cd060:46c0fb00:0xfbc046 0x7cdeb4:46c0fb00:0xfbc046 0x7d0f6c:46c0fb00:0xfbc046 0x8dba3c:46c0fb00:0xfbc046 0xa52cf0:46c0fb00:0xfbc046 0xfea018:1034fd00:0xfd3410   # CXUHD"
+RU 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99dc:19f6fd00:0xfdf619 0x7da328:19f6fd00:0xfdf619 0x7df664:19f6fd00:0xfdf619 0x8f4300:19f6fd00:0xfdf619 0xa72e50:19f6fd00:0xfdf619 0x100f7a0:cc81ff00:0xff81cc 0x7d99f0:db450a01:0x10a45db 0x7da33c:db450a01:0x10a45db 0x7df678:db450a01:0x10a45db 0x8f4314:db450a01:0x10a45db 0xa72e64:db450a01:0x10a45db 0x100f7b8:cc81ff00:0xff81cc   # RU-jb RU-ovl RU USA-jb
+EU 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d9a14:51f6fd00:0xfdf651 0x7da360:51f6fd00:0xfdf651 0x7df69c:51f6fd00:0xfdf651 0x8f4330:51f6fd00:0xfdf651 0xa72e80:51f6fd00:0xfdf651 0x100f7d8:0482ff00:0xff8204 0x7d9a28:1b460a01:0x10a461b 0x7da374:1b460a01:0x10a461b 0x7df6b0:1b460a01:0x10a461b 0x8f4344:1b460a01:0x10a461b 0xa72e94:1b460a01:0x10a461b 0x100f7f0:0482ff00:0xff8204   # EU
+AU 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99dc:21f6fd00:0xfdf621 0x7da328:21f6fd00:0xfdf621 0x7df664:21f6fd00:0xfdf621 0x8f4308:21f6fd00:0xfdf621 0xa72e58:21f6fd00:0xfdf621 0x100f7a8:d481ff00:0xff81d4 0x7d99f0:f3450a01:0x10a45f3 0x7da33c:f3450a01:0x10a45f3 0x7df678:f3450a01:0x10a45f3 0x8f431c:f3450a01:0x10a45f3 0xa72e6c:f3450a01:0x10a45f3 0x100f7c0:d481ff00:0xff81d4   # AU
+CN 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99d4:09f6fd00:0xfdf609 0x7da320:09f6fd00:0xfdf609 0x7df65c:09f6fd00:0xfdf609 0x8f42e8:09f6fd00:0xfdf609 0xa72e38:09f6fd00:0xfdf609 0x100f790:bc81ff00:0xff81bc 0x7d99e8:cb450a01:0x10a45cb 0x7da334:cb450a01:0x10a45cb 0x7df670:cb450a01:0x10a45cb 0x8f42fc:cb450a01:0x10a45cb 0xa72e4c:cb450a01:0x10a45cb 0x100f7a8:bc81ff00:0xff81bc   # CN
+TW 0x7ba644:37b5054601aa3a200df10201f8f72afc 0x7ba3b8:37b5054601aa37200df10201f8f770fd 0x1252068 0x1a55cd4 0x7d99ac:f1f5fd00:0xfdf5f1 0x7da2f8:f1f5fd00:0xfdf5f1 0x7df634:f1f5fd00:0xfdf5f1 0x8f42d8:f1f5fd00:0xfdf5f1 0xa72e28:f1f5fd00:0xfdf5f1 0x100f778:a481ff00:0xff81a4 0x7d99c0:cb450a01:0x10a45cb 0x7da30c:cb450a01:0x10a45cb 0x7df648:cb450a01:0x10a45cb 0x8f42ec:cb450a01:0x10a45cb 0xa72e3c:cb450a01:0x10a45cb 0x100f790:a481ff00:0xff81a4   # TW
+JP 0x7ba668:37b5054601aa3a200df10201f8f718fc 0x7ba3dc:37b5054601aa37200df10201f8f75efd 0x125b068 0x1a5ecdc 0x7d99f0:f1fafd00:0xfdfaf1 0x7da338:f1fafd00:0xfdfaf1 0x7df674:f1fafd00:0xfdfaf1 0x8f4364:f1fafd00:0xfdfaf1 0xa72ec0:f1fafd00:0xfdfaf1 0x100fc98:a486ff00:0xff86a4 0x7d9a00:7b4c0a01:0x10a4c7b 0x7da34c:7b4c0a01:0x10a4c7b 0x7df688:7b4c0a01:0x10a4c7b 0x8f4374:7b4c0a01:0x10a4c7b 0xa72ed4:7b4c0a01:0x10a4c7b 0x100fcb0:a486ff00:0xff86a4   # JP
+US 0x7ba648:37b5054601aa3a200df10201f8f72afc 0x7ba3bc:37b5054601aa37200df10201f8f770fd 0x125b068 0x1a5ecdc 0x7d99dc:d1fefd00:0xfdfed1 0x7da328:d1fefd00:0xfdfed1 0x7df664:d1fefd00:0xfdfed1 0x8f4618:d1fefd00:0xfdfed1 0xa73670:d1fefd00:0xfdfed1 0x10100a0:cc8aff00:0xff8acc 0x7d99f0:43500a01:0x10a5043 0x7da33c:43500a01:0x10a5043 0x7df678:43500a01:0x10a5043 0x8f462c:43500a01:0x10a5043 0xa73684:43500a01:0x10a5043 0x10100b8:cc8aff00:0xff8acc   # US
+CXUHD 0x7ad1a4:37b5054601aa3a200df10201faf73ef9 0x7acf18:37b5054601aa37200df10201faf784fa 0x122bb00 0x1a2e05c 0x7cd060:46c0fb00:0xfbc046 0x7cdeb4:46c0fb00:0xfbc046 0x7d0f6c:46c0fb00:0xfbc046 0x8dba3c:46c0fb00:0xfbc046 0xa52cf0:46c0fb00:0xfbc046 0xfea018:1034fd00:0xfd3410 0x7cd074:029e0701:0x1079e02 0x7cdec8:029e0701:0x1079e02 0x7d0f80:029e0701:0x1079e02 0x8dba50:029e0701:0x1079e02 0xa52d04:029e0701:0x1079e02 0xfea030:1034fd00:0xfd3410   # CXUHD"
 # subtitle menu rows (r_row, mp4.c sub_row): where the player program ends a row with " " (Thumb), RU EU AU CN TW JP US
 # CXUHD; taken only with these 22 bytes there and its string table literal (+0x28) as in the program's line above
 ROWS="0xa93b88 0xa93bb8 0xa93b90 0xa93b70 0xa93b60 0xa94044 0xa943b0 0xa73980"
@@ -227,15 +238,27 @@ rstub(){{ grep -q '^01c00000-01c08000 rwxp' /proc/$P/maps || return 1
   [ -z "$(rd $RS {RS_LEN} | tr -d 0)" ] || return 1
   printf '{hx(rowstub)}' | dd of=$M bs=1 seek=$RS conv=notrunc 2>/dev/null
   [ "$(rd $((RS + 24)) {len(rowstub) - 24})" = $RSC ]; }}
-# the running program's line -> SUBF OSDF LANGT STRT SDDS (nothing is patched in a program without a full match)
+# the running program's line -> SUBF OSDF LANGT STRT SDDS HDCD (nothing is patched in a program without a full match;
+# the HDCD places are checked when they are used, hdok)
 playok(){{ [ "$(rd $((${{2%%:*}})) 16)" = ${{2#*:}} ] && [ "$(rd $((${{3%%:*}})) 16)" = ${{3#*:}} ] && [ "$(rd $(($4 + 0x7e * 10)) 10)" = 7e007e00656e67656e5f ] || return 1
-  SUBF=$((${{2%%:*}})); OSDF=$((${{3%%:*}})); LANGT=$(($4)); STRT=$(($5)); SDDS=; shift 5
-  for e in "$@"; do r=${{e#*:}}; c=$(rd $((${{e%%:*}})) 4)
-    [ "$c" = "${{r%%:*}}" ] || ours "$c" {NLONG:#x} || ours "$c" {NSHORT:#x} || return 1; done
-  SDDS="$*"; return 0; }}
+  SUBF=$((${{2%%:*}})); OSDF=$((${{3%%:*}})); LANGT=$(($4)); STRT=$(($5)); SDDS=; HDCD=; shift 5; i=0
+  for e in "$@"; do i=$((i + 1)); [ $i -gt 6 ] && {{ HDCD="$HDCD $e"; continue; }}; r=${{e#*:}}; c=$(rd $((${{e%%:*}})) 4)
+    [ "$c" = "${{r%%:*}}" ] || ours "$c" {NLONG:#x} || ours "$c" {NSHORT:#x} || return 1; SDDS="$SDDS $e"; done
+  return 0; }}
 SUBF=; OI=$IFS; IFS='
 '
-for l in $PLAY; do IFS=$OI; playok ${{l%%#*}} && break; SUBF=; SDDS=; done; IFS=$OI
+for l in $PLAY; do IFS=$OI; playok ${{l%%#*}} && break; SUBF=; SDDS=; HDCD=; done; IFS=$OI
+# audio code 0xe (HDCD) as a 2nd Atmos name (mp4.c hd_set): its 6 places and osdmsg string {HDID} point at a block in the
+# program's own .text1 (in use, stock texts, Atmos texts), which keeps the stock texts but while such a file plays.
+# Only with .text1, the block zero or ours, every place stock or ours, and string {HDID} "HDCD" in all 12 languages.
+HB=$(({HD:#x}))
+hdours(){{ [ "$1" = "$(le $((HB + 4)))" ] || [ "$1" = "$(le $((HB + 0x20)))" ] || [ "$1" = "$(le $((HB + 0x30)))" ]; }}
+hdok(){{ [ -n "$HDCD" ] && grep -q '^01c00000-01c08000 rwxp' /proc/$P/maps || return 1
+  [ "$(rd $HB 4)" = 48444e4d ] || [ -z "$(rd $HB {HDLEN} | tr -d 0)" ] || return 1
+  for e in $HDCD; do r=${{e#*:}}; c=$(rd $((${{e%%:*}})) 4); [ "$c" = "${{r%%:*}}" ] || hdours "$c" || return 1; done
+  HT=$((STRT + {HDID} * 48)); [ "$(rd $HT 4)" = "$(le $((HB + 0x44)))" ] && return 0
+  i=0; while [ $i -lt 12 ]; do a=$(rd $((HT + i * 4)) 4); [ ${{#a}} = 8 ] || return 1; a=$((0x$(echo $a | sed 's/\\(..\\)\\(..\\)\\(..\\)\\(..\\)/\\4\\3\\2\\1/')))
+    [ "$(rd $a 10)" = 48004400430044000000 ] || return 1; i=$((i + 1)); done; }}
 SITES="{' '.join(f'{r[0]:#x}:{r[1]}:{r[2]}' for r in rows)}"
 DSITES="{' '.join(f'{va:#x}:{",".join(f"{o:#x}" for o in origs)}:{new:#x}' for va, origs, new in data)}"
 ZSITES="{' '.join(f'{va:#x}:{new:#x}' for va, new in zdata)}"
@@ -251,6 +274,9 @@ restore(){{ for e in $SITES; do a=$((B + ${{e%%:*}})); r=${{e#*:}}; [ "$(rd $a 4
   for e in $ZSITES; do a=$((B + ${{e%%:*}})); [ "$(rd $a 4)" = "$(le $((B + ${{e#*:}})))" ] && wv $a 0; done
   for e in $SDDS; do a=$((${{e%%:*}})); c=$(rd $a 4); {{ ours "$c" {NLONG:#x} || ours "$c" {NSHORT:#x}; }} && wv $a $((${{e##*:}})); done
   [ -n "$SDDS" ] || return 0
+  for e in $HDCD; do a=$((${{e%%:*}})); hdours "$(rd $a 4)" && wv $a $((${{e##*:}})); done
+  HT=$((STRT + {HDID} * 48))
+  [ "$(rd $HT 4)" = "$(le $((HB + 0x44)))" ] && [ -f /tmp/dvhook-sHD.bin ] && dd if=/tmp/dvhook-sHD.bin of=$M bs=1 seek=$HT conv=notrunc 2>/dev/null
   rowsite && case $(rd $ROW 8) in $ROW1) wv $ROW 0xd0f42c00; wv $((ROW + 4)) 0xa8264b07; wv $((ROW + 8)) 0x4b07781a;; esac
   [ "$(rd $RS 4)" = 52524f57 ] && wv $((RS + 4)) 0
   T=$((STRT + 936 * 48))
@@ -318,6 +344,16 @@ on)
       c=$(rd $a 4); {{ [ "$c" = "${{r%%:*}}" ] || ours "$c" {NLONG:#x} || ours "$c" {NSHORT:#x}; }} && wv $a $((B + v)); done
     ours "$(rd $T 4)" {NWIDE:#x} || dd if=$M bs=1 skip=$T count=48 of=/tmp/dvhook-s936.bin 2>/dev/null   # stock: keep it
     i=0; while [ $i -lt 12 ]; do wv $((T + i * 4)) $((B + {NWIDE:#x})); i=$((i + 1)); done
+    # code 0xe: Dolby Digital Plus Atmos in a file that also has TrueHD Atmos (else both share code 8, "Dolby Atmos")
+    if hdok; then
+      printf '{hx(hdblob)}' | dd of=$M bs=1 seek=$HB conv=notrunc 2>/dev/null
+      if [ "$(rd $HB {HDLEN})" = {hdblob.hex()} ]; then
+        i=0; for e in $HDCD; do i=$((i + 1)); case $i in 4) v=4;; 6) v=0x30;; *) v=0x20;; esac; wv $((${{e%%:*}})) $((HB + v)); done
+        HT=$((STRT + {HDID} * 48)); [ "$(rd $HT 4)" = "$(le $((HB + 0x44)))" ] || dd if=$M bs=1 skip=$HT count=48 of=/tmp/dvhook-sHD.bin 2>/dev/null
+        i=0; while [ $i -lt 12 ]; do wv $((HT + i * 4)) $((HB + 0x44)); i=$((i + 1)); done
+        printf '\\001' | dd of=$M bs=1 seek=$((B + {ML + 0xfd:#x})) conv=notrunc 2>/dev/null
+      else echo "Atmos names: the .text1 block did not verify"; fi
+    else echo "Atmos names: one name for both kinds of Atmos track on this player program"; fi
     # what the TV supports (h10_tv): the getter and its handle
     for f in 0x5e3e88 0x5d87d0; do [ "$(rd $((f)) 4)" = 60feffea ] && {{ wv $((B + {syms2['h_scom']:#x})) $((f)); wv $((B + {syms2['h_hand']:#x})) $((STRT - 0x778c)); break; }}; done
     # subtitle menu rows: format and "Forced"

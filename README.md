@@ -1498,6 +1498,12 @@ Atmos". Supported on the player programs of v65 (RU, EU, AU, CN, TW, JP, US), th
 and USA jailbreaks, jb_overlay V3 and the Cambridge CXUHD 66; tested on RU, the others are located by their code and checked
 before anything is written. Elsewhere Atmos tracks keep the name "Dolby TrueHD".
 
+**TrueHD Atmos and DD+ Atmos in one file.** That code has one name per file, so up to v2.4.1 both kinds were named
+"Dolby Atmos". Now the DD+ Atmos tracks of such a file get the code of HDCD (CDs only, same decoder setup) and are named
+"Dolby DD+ Atmos", the TrueHD ones "Dolby TrueHD Atmos". HDCD CDs keep their name: its texts are kept in the player
+program and say "HDCD" except while such a file plays. Only on player programs with the jailbreak's `.text1` area (RU
+and USA jailbreaks, jb_overlay V3); elsewhere both kinds stay "Dolby Atmos".
+
 **Fix (`dvhook.sh`).** At the start of the Tracks element the whole element is read ahead and every track's number,
 type, language, `LanguageIETF`, Default and Forced flags are noted. With a [language list](#language-list) and more
 tracks than fit, the tracks are chosen as for MP4 files, and the parser's own "too many tracks" checks leave the
