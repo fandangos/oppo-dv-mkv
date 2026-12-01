@@ -67,6 +67,19 @@ def hdblk(lng, sht, inf, wide):
 hdstock = hdblk('HDCD', 'HDCD', 'LPCM', 'HDCD')
 hdblob = hdstock + hdstock + hdblk('Dolby DD+ Atmos', 'DD+ Atmos', 'Dolby DD+ Atmos', 'Dolby DD+ Atmos')
 assert len(hdblob) == HDLEN and HD >= 0x1c074e4 and HD + HDLEN <= RS and f'#define HD_VA    {HD:#x}u' in open('mp4/mp4.c').read()
+# IP control audio names (QAT, the program's short name function; RU 0xa72b64 family): its switch on the audio code has no
+# name for 6 / 7 (Dolby Digital Plus as MKV and discs code it; 0x14, MP4's, says "DDP") nor any "TrueHD". Its switch
+# table: 6 and 7 -> the "DDP" case; 0x1a -> the "MP3" case, which jumps to qatstub.S (in .text1): "TrueHD" for 0x1a,
+# "MP3" for the rest. Only where every byte is as in the RU 65 family (RU and USA jailbreaks, jb_overlay V3).
+QS, QSLEN = 0x1c07500, 0x40
+qatstub = bytearray(open('build/qatstub.bin', 'rb').read())
+assert qatstub[:4] == b'QATN' and len(qatstub) <= QSLEN and QS >= 0x1c074e4 and QS + QSLEN <= HD
+struct.pack_into('<II', qatstub, 4, 0xd60d6b, 0xa72dc5)   # the "MP3" case's string, back to its strcat (Thumb)
+# (8-byte aligned words written in one go: stock, ours) for the switch table and the case; the case's literal word
+QATW = [(0xa72d28, '1c1f224050502528', '1c1f224043432528'),   # codes 2..9: 6, 7 -> the "DDP" case (0x43)
+        (0xa72d40, '5050505050505050', '2850505050505050'),   # codes 0x1a..0x21: 0x1a -> the "MP3" case (0x28)
+        (0xa72d78, '04a8364922e004a8', '04a8dff8d8f004a8')]   # ldr r1, [pc, #0xd8]; b -> ldr.w pc, [pc, #0xd8]
+QATL, QATLV = 0xa72e54, 0xd60d6b                               # that literal: "MP3" -> qatstub's entry (+12, Thumb)
 assert len(blob) <= 0x400 and len(blob2) <= CAVE2_LEN and len(blob3) <= CAVE3_LEN and len(blob4) <= CAVE4_LEN and len(blob5) <= CAVE5_LEN and len(blob6) <= CAVE6_LEN and len(blob7) <= CAVE7_LEN and len(blob8) <= CAVE8_LEN and len(blob9) <= CAVE9_LEN and len(blob10) <= CAVE10_LEN and 0x757cd4 <= NLONG and NLONG + 25 <= ML and ML + MLLEN <= ST and ST + STLEN <= NSHORT and NSHORT + 16 <= ST2 and ST2 + ST2LEN <= NWIDE and NWIDE + 50 <= 0x758000
 hx = lambda b: ''.join('\\x%02x' % c for c in b)
 
@@ -259,6 +272,13 @@ hdok(){{ [ -n "$HDCD" ] && grep -q '^01c00000-01c08000 rwxp' /proc/$P/maps || re
   HT=$((STRT + {HDID} * 48)); [ "$(rd $HT 4)" = "$(le $((HB + 0x44)))" ] && return 0
   i=0; while [ $i -lt 12 ]; do a=$(rd $((HT + i * 4)) 4); [ ${{#a}} = 8 ] || return 1; a=$((0x$(echo $a | sed 's/\\(..\\)\\(..\\)\\(..\\)\\(..\\)/\\4\\3\\2\\1/')))
     [ "$(rd $a 10)" = 48004400430044000000 ] || return 1; i=$((i + 1)); done; }}
+QS=$(({QS:#x}))
+w8(){{ printf "$2" | dd of=$M bs=8 seek=$(( $1 / 8 )) conv=notrunc 2>/dev/null; }}
+qatok(){{ [ "$STRT" = $((0x1a55cd4)) ] && grep -q '^01c00000-01c08000 rwxp' /proc/$P/maps || return 1
+  [ "$(rd $QS 4)" = 5141544e ] || [ -z "$(rd $QS {QSLEN} | tr -d 0)" ] || return 1
+  [ "$(rd $((0xa72dc4)) 4)" = 03f65ee0 ] || return 1
+  {" ; ".join(f'c=$(rd $(({a:#x})) 8); [ "$c" = {o} ] || [ "$c" = {n} ] || return 1' for a, o, n in QATW)}
+  c=$(rd $(({QATL:#x})) 4); [ "$c" = "$(le {QATLV:#x})" ] || [ "$c" = "$(le $((QS + 13)))" ]; }}
 SITES="{' '.join(f'{r[0]:#x}:{r[1]}:{r[2]}' for r in rows)}"
 DSITES="{' '.join(f'{va:#x}:{",".join(f"{o:#x}" for o in origs)}:{new:#x}' for va, origs, new in data)}"
 ZSITES="{' '.join(f'{va:#x}:{new:#x}' for va, new in zdata)}"
@@ -277,6 +297,8 @@ restore(){{ for e in $SITES; do a=$((B + ${{e%%:*}})); r=${{e#*:}}; [ "$(rd $a 4
   for e in $HDCD; do a=$((${{e%%:*}})); hdours "$(rd $a 4)" && wv $a $((${{e##*:}})); done
   HT=$((STRT + {HDID} * 48))
   [ "$(rd $HT 4)" = "$(le $((HB + 0x44)))" ] && [ -f /tmp/dvhook-sHD.bin ] && dd if=/tmp/dvhook-sHD.bin of=$M bs=1 seek=$HT conv=notrunc 2>/dev/null
+  [ "$(rd $QS 4)" = 5141544e ] && {{ {" ; ".join(f'[ "$(rd $(({a:#x})) 8)" = {n} ] && w8 {a:#x} \'{hx(bytes.fromhex(o))}\'' for a, o, n in QATW)}
+    [ "$(rd $(({QATL:#x})) 4)" = "$(le $((QS + 13)))" ] && wv {QATL:#x} {QATLV:#x}; }}
   rowsite && case $(rd $ROW 8) in $ROW1) wv $ROW 0xd0f42c00; wv $((ROW + 4)) 0xa8264b07; wv $((ROW + 8)) 0x4b07781a;; esac
   [ "$(rd $RS 4)" = 52524f57 ] && wv $((RS + 4)) 0
   T=$((STRT + 936 * 48))
@@ -354,6 +376,13 @@ on)
         printf '\\001' | dd of=$M bs=1 seek=$((B + {ML + 0xfd:#x})) conv=notrunc 2>/dev/null
       else echo "Atmos names: the .text1 block did not verify"; fi
     else echo "Atmos names: one name for both kinds of Atmos track on this player program"; fi
+    # IP control (QAT): names for Dolby Digital Plus (codes 6, 7) and Dolby TrueHD (0x1a)
+    if qatok; then
+      printf '{hx(qatstub)}' | dd of=$M bs=1 seek=$QS conv=notrunc 2>/dev/null
+      if [ "$(rd $QS {len(qatstub)})" = {bytes(qatstub).hex()} ]; then
+        wv {QATL:#x} $((QS + 13)); {" ; ".join(f"w8 {a:#x} '{hx(bytes.fromhex(n))}'" for a, o, n in QATW[::-1])}
+      else echo "IP control names: the .text1 stub did not verify"; fi
+    else echo "IP control names: not on this player program"; fi
     # what the TV supports (h10_tv): the getter and its handle
     for f in 0x5e3e88 0x5d87d0; do [ "$(rd $((f)) 4)" = 60feffea ] && {{ wv $((B + {syms2['h_scom']:#x})) $((f)); wv $((B + {syms2['h_hand']:#x})) $((STRT - 0x778c)); break; }}; done
     # subtitle menu rows: format and "Forced"

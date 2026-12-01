@@ -391,6 +391,20 @@ gone or after `dvhook.sh off`. The 6 places per program follow the SDDS ones in 
 pointer to a "HDCD" string after each SDDS pointer; the panel's slot 0xe = slot 8 + 0x18). `dvhook.sh on` arms code
 0xe only with `.text1` mapped, the block zero or ours, every place stock or ours and string 743 "HDCD" in all 12
 languages; else it says "one name for both kinds" and both stay "Dolby Atmos" (stock programs without `.text1`).
+
+**IP control audio names (QAT).** The answer's codec comes from the program's short name function (RU 0xa72b64; switch
+on code - 2 at 0xa72d24, table 0xa72d28): it has no case for 6 / 7 (Dolby Digital Plus as MKV and discs code it; MP4's
+0x14 says "DDP") nor for 0x1a (Dolby TrueHD), so plain DD+ and TrueHD in MKV answered with an empty codec. `dvhook.sh on`
+points 6 and 7 at the "DDP" case and 0x1a at the "MP3" case, whose `ldr r1, [pc]; b` (0xa72d78) becomes `ldr.w pc` through
+its literal (0xa72e54), which then holds `src/liblp/qatstub.S` in `.text1` at 0x1c07500 ("QATN", 39 bytes): "TrueHD" for
+0x1a, else "MP3", back to the case's `strcat` (0xa72dc4). In the program, not liblp: it answers while a disc plays.
+Only where all these bytes are as in RU-jb (RU and USA jailbreaks, jb_overlay V3); `off` puts them back.
+
+**MP4: every audio track's codec in the menu.** The MP4 proxy sends message 0x43 (codec of a track: `{1, number, code}`)
+only for the track playing (`mrUpdateAudDecType` 0x3e9400), so the audio menu named no other track (AC-3 beside AAC, DD+
+Atmos beside DD+, ...) until it was selected; the MKV proxy sends it for all (`vSendFileInfMsg`). `mp4_lang` now sends it
+for each audio track: the parser's MPC audio type (+0x29c0, 4 bytes per track: 'ac-3' 2, 'ec-3' 0x15, ...) through the
+proxy's own table (0x635d20 = code 5, 0x14, ...); type 8 (its code depends on the stream) and code 1 are left out.
 Subtitle menu rows: player program 0xa93b88 (RU; one address per program in `ROWS`, 22 bytes and the string table literal
 checked) where a row's text gets its final " ": jump to `r_row` -> `sub_row`, which appends the CodecID's format and osdmsg
 string 1058 ("Forced", translated) while an MKV plays.

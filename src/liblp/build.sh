@@ -37,4 +37,9 @@ zig cc -target arm-freestanding-eabi $F -c rowstub.S -o build/rowstub.o
 [ -z "$(llvm-readelf -r build/rowstub.o | grep -i 'R_ARM')" ] || { echo "rowstub.S has relocations"; exit 1; }
 llvm-objcopy -O binary -j .text build/rowstub.o build/rowstub.bin
 [ $(stat -c %s build/rowstub.bin) -le 256 ] || { echo "rowstub does not fit its 256 bytes"; exit 1; }
-md5sum build/rowstub.bin mp4/build/mp4h.bin build/dvhook.bin mp4/build/mp4.bin mp4/build/mp4b.bin mp4/build/mp4c.bin mp4/build/mp4d.bin mp4/build/mp4e.bin mp4/build/mp4f.bin mp4/build/mp4g.bin
+# IP control audio names (QAT): Dolby TrueHD's name, kept in the player program (qatstub.S, pc-relative)
+zig cc -target thumb-freestanding-eabi $F -c qatstub.S -o build/qatstub.o
+[ -z "$(llvm-readelf -r build/qatstub.o | grep -i 'R_ARM')" ] || { echo "qatstub.S has relocations"; exit 1; }
+llvm-objcopy -O binary -j .text build/qatstub.o build/qatstub.bin
+[ $(stat -c %s build/qatstub.bin) -le 64 ] || { echo "qatstub does not fit its 64 bytes"; exit 1; }
+md5sum build/qatstub.bin build/rowstub.bin mp4/build/mp4h.bin build/dvhook.bin mp4/build/mp4.bin mp4/build/mp4b.bin mp4/build/mp4c.bin mp4/build/mp4d.bin mp4/build/mp4e.bin mp4/build/mp4f.bin mp4/build/mp4g.bin

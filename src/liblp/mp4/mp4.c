@@ -602,6 +602,15 @@ void mp4_lang(u8 *x, u32 base) {
     if (!p || !obj || (u32)p != s->parser) return;
     u32 na = p[P_NAUD], ns = x[X_NSPINT];
     for (u32 i = 0; i < na && i < 9; i++) send_lang(obj, s, 1, i + 1, p + P_AUDREC + i * REC_SIZE, base);
+    /* each audio track's codec (message 0x43), as the MKV proxy sends it: the MP4 proxy sends it only for the track
+     * playing (mrUpdateAudDecType), so the audio menu named no other track. Same mapping: the parser's MPC audio type
+     * (+0x29c0) through its table (0x635d20); type 8 (codec set from the stream) and "unknown" (1) are left out. */
+    for (u32 i = 0; i < na && i < 9; i++) {
+        u32 t = *(u32 *)(p + 0x29c0 + i * 4), m[3];
+        if (t > 0x35 || t == 8 || (m[2] = *(u8 *)(base + 0x635d20 + t)) < 2) continue;
+        m[0] = 1; m[1] = i + 1;
+        (*(send_t *)(*(u32 *)obj + 0x14))(obj, 0x43, m);
+    }
     for (u32 i = 0; i < ns && i < SLOTS; i++) send_lang(obj, s, 5, i + 1, p + P_SPREC + i * REC_SIZE, base);
 }
 
