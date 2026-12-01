@@ -13,6 +13,8 @@ V=${1:-$(cat VERSION)}
 src/kernel/build.sh; src/liblp/build.sh; sh src/dlnaiso/build.sh; sh src/bootmsg/build.sh; sh src/bigmsg/build.sh; sh src/bdregion/build.sh; sh src/bdregion/hook/build.sh; sh src/setupmenu/build.sh; sh src/subtitles/extsub/build.sh; sh src/isomusic/build.sh; sh src/smb/build.sh
 python3 src/kernel/mkkinst.py; python3 src/liblp/mkinstall.py
 rm -rf dist; mkdir -p dist
+# reproducible zips: fixed time stamps, names in a fixed order, no extra fields (the same source gives the same zip)
+rzip(){ (cd $1 && find . -mindepth 1 -exec touch -h -t 202601010000.00 {} + && find . -mindepth 1 | LC_ALL=C sort | zip -qX -@ ../$2); }
 mk(){  # $1 = zip name, $2 = parts (any of dv, subs, menu), $3 = flag file (UNINSTALL / CHECKONLY) or empty
   T=dist/stage; P=$T/AutoScript/oppo-dv-mkv; rm -rf $T; mkdir -p $P
   cp installer/AutoScript/AutoScript.TSS $T/AutoScript/
@@ -36,7 +38,7 @@ mk(){  # $1 = zip name, $2 = parts (any of dv, subs, menu), $3 = flag file (UNIN
   cp installer/README.txt $T/
   case "$2" in *dv*) cp installer/oppo-dv-mkv-languages.txt $T/;; esac
   [ -z "$3" ] && cp installer/oppo-dv-mkv-options.txt $T/   # every install zip: boot message, DLNA ISO, video options
-  (cd $T && zip -qrX ../$1 .)
+  rzip $T $1
   rm -rf $T
 }
 mk oppo-dv-mkv-$V-full.zip "dv subs menu"            # Dolby Vision MKV fix + better subtitles + factory menu shortcut
@@ -47,6 +49,6 @@ mk oppo-dv-mkv-$V-factory-menu-only.zip menu         # factory menu shortcut onl
 mk oppo-dv-mkv-$V-uninstall.zip "dv subs menu" UNINSTALL
 mk oppo-dv-mkv-$V-check.zip "dv subs menu" CHECKONLY
 T=dist/stage; rm -rf $T; mkdir -p $T; cp -r installer/dump/AutoScript installer/dump/README.txt $T/   # read-only full dump
-(cd $T && zip -qrX ../oppo-dv-mkv-full-dump.zip .); rm -rf $T
+rzip $T oppo-dv-mkv-full-dump.zip; rm -rf $T
 (cd dist && sha256sum *.zip > SHA256SUMS)
 ls -l dist; cat dist/SHA256SUMS
