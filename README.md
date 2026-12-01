@@ -930,6 +930,10 @@ are not.
   playback can also stall at start-up; the fix is the same.
 - **Remote keys dead while a Blu-ray plays (v2.3.0 and v2.4.0), or MKV Dolby Vision / subtitle fixes gone after
   watching a disc until the player is restarted (all versions before v2.4.1):** fixed in v2.4.1-beta, see the changelog.
+- **An update needed a second install (DLNA disc images, boot message, SMB or Setup > Extras missing after the first),
+  or the boot message never went away (v2.3.0 to v2.4.1):** fixed in v2.4.2-beta.
+- **"Power off" with Network Standby on does not restart the player:** patches stay in memory and an update or a
+  changed option is not applied. Unplug the player for 10 seconds instead.
 - **MKV DV stopped working after a firmware update.** The patches only apply to the firmware they were made for, so
   the patcher logs a mismatch and does nothing.
 - **Check that it is active:** `dvmkv.log` on the player should contain `dvhook: dvhook ON`, `p7kel: p7kel ON`,
@@ -2098,6 +2102,27 @@ requests.
 
 ## Changelog
 
+- **v2.4.2-beta: installer, boot message, forced subtitles, audio names, boot with a disc in the tray.** A beta: tested
+  on one player (RU).
+  - **Install needed two passes:** on a busy boot (the first one after an update) the player's own `ps` prints
+    "Unknown HZ value! ... Assume 100." and the installer took that as a failed check: DLNA disc images, the boot
+    message, SMB2/SMB3 and the Setup > Extras page were judged unsupported and removed until a second install. The
+    installer now ignores that line.
+  - **Boot message stayed on screen:** on some players the message never went away (workaround was
+    `boot_message = off`). It is now hidden when its time is up.
+  - **Forced subtitles (#18):** with `forced_subs` on and no forced track in the file, the first subtitle track was
+    shown at the start while the menus said Off. It is now hidden.
+  - **TrueHD Atmos and DD+ Atmos in one file:** named "Dolby TrueHD Atmos" and "Dolby DD+ Atmos" per track (both were
+    "Dolby Atmos"); see [fix 29](#29-mkv-language-list-and-forced-subtitles-v220). Player programs with the jailbreak's `.text1` area only.
+  - **MP4 audio menu:** every audio track now shows its format, not only the one playing (an AC-3 track next to AAC
+    had no name until selected).
+  - **IP control (QAT):** Dolby Digital Plus and TrueHD tracks are now named ("DDP", "TrueHD"; with Atmos "DD+ Atmos",
+    "TrueHD Atmos"); the answer had an empty format. RU 65 family with `.text1` only.
+  - **Power-on with a disc in the tray:** Auto Region is now armed last, after that disc has loaded (it could hang the
+    boot). A region-locked disc that was in the tray at power-on may need an eject and reload for its region.
+  - Setup > Extras: the Auto Region row works again with the later start.
+  - Boot trail for hang reports: `wrapper.log` numbers every start and logs every player exit; the previous boot's
+    log is kept as `dvmkv.log.1`.
 - **v2.4.1-beta: remote keys on discs, MKV fixes back after a disc.** A beta: tested on one player (RU).
   - **Remote keys dead while a disc plays (since v2.3.0):** pressing SUBTITLE during a Blu-ray killed the player's key
     handling (no forbidden sign; every later key ignored until a restart). The player unloads its file playback

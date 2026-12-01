@@ -43,6 +43,9 @@ autoABC / UOPfree by DamnFine815 (MIT). Since v2.4.1 the installer refuses while
 installed: remove it with its own uninstaller first. ext_subs (on): several subtitle files next to a disc image or Blu-ray folder (Title.srt, Title.en.srt,
 Title.pt-BR.srt ...), each in the subtitle menu under its language; <i> and other tags no longer drawn as text.
 The boot message now reads "OPPO-DV-MKV <version>" / "by Vitor Dall'Acqua".
+Since v2.4.2 (beta): one install is enough (a busy first boot no longer removes parts), the boot message goes away
+by itself, and with a disc in the tray at power-on Auto Region waits for it (eject and reload a region-locked disc
+if its region is wrong).
 
 Also: better subtitles (anti-aliased, thicker outline with black, grey colours for HDR/DV) and a factory menu
 shortcut (Setup > Playback Setup, cursor on Gapless Playback, press 0 0 0 0), for the player programs of every
