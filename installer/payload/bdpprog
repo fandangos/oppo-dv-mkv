@@ -8,7 +8,8 @@
 # Fail-safes (each one leaves a stock player):
 #  - $D/disable exists                                          -> no patches
 #  - 2 boots in a row never reached "healthy" (dvmkv.sh clears $D/bootcount after 90 s, and this wrapper when the
-#    player exits normally: switched off, restarted or updated) -> no patches for one boot, then they are tried again
+#    player exits normally after at least 30 s: switched off, restarted or updated; quicker normal exits count, so a
+#    player that keeps restarting itself trips it too) -> no patches for one boot, then they are tried again
 #    (two boots cut short, e.g. by unplugging within 90 s, must not disable them for good)
 #  - player dies abnormally within 120 s of a patched start     -> create $D/disable and reboot
 # On the boot without patches the screen says so (bootmsg.sh: the player's own popup, the only RAM patch then; a crash
@@ -53,13 +54,14 @@ if [ ! -e $D/disable ]; then
     [ -f $D/dvmkv.sh ] && sh $D/dvmkv.sh > $D/dvmkv.log 2>&1 &
   fi
 fi
-T0=$(cut -d. -f1 /proc/uptime)
+UP=${OPPODV_UPTIME:-/proc/uptime}
+T0=$(cut -d. -f1 $UP)
 $PLAYER "$@"
 RC=$?
-T1=$(cut -d. -f1 /proc/uptime)
+T1=$(cut -d. -f1 $UP)
 wl "exit rc=$RC after $((T1-T0))s mods=$MODS"; sync
 case "$RC" in
-  0|2|3|4|5|6|7|9|11) [ $MODS = 1 ] && rm -f $D/bootcount && sync;;   # a normal exit: this boot did not hang
+  0|2|3|4|5|6|7|9|11) [ $MODS = 1 ] && [ $((T1-T0)) -ge 30 ] && rm -f $D/bootcount && sync;;   # a normal exit: this boot did not hang
   *) if [ $MODS != 0 ] && [ $((T1-T0)) -lt 120 ]; then
        touch $D/disable
        echo "boot $(date) player rc=$RC after $((T1-T0))s -> patches disabled, rebooting" >> $D/wrapper.log
