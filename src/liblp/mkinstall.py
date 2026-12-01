@@ -98,6 +98,8 @@ for va, h in [(0x42c470, 'mp4_s1'), (0x42eb08, 'mp4_s2')]:                      
 # "Dolby TrueHD". Both map to the same decoder control (eMapAudioCodec2Ctrl: 0); the decoder type comes from the codec ID.
 # HDR10+ MKV: the source type for the output choice (h10_map): 2 HDR10 or 5 HDR10+
 code.append((0x5275dc, struct.pack('<I', 0xe3a00002), bl(0x5275dc, syms2['k_hdr'], B_AL)))   # mov r0, #2 -> b k_hdr
+# MKV over HTTP (DLNA): 16 KiB read-buffer refills instead of 512 bytes (shims.S k_mkvbuf)
+code.append((0x3b3b34, bl(0x3b3b34, 0x160884), bl(0x3b3b34, syms2['k_mkvbuf'])))             # bl u4GetParserBufSize -> bl k_mkvbuf
 code.append((0x3bac44, struct.pack('<I', 0xe3a00006), bl(0x3bac44, syms2['k_ddp'])))         # mov r0, #6 -> bl k_ddp: 6 / 8 (Atmos)
 # an audio track without a Language element: English (Matroska's default), as in the subtitle menu; it had no name
 code.append((0x3c0894, struct.pack('<I', 0x05c9c088), bl(0x3c0894, syms2['k_alang'], 0x0b000000)))   # strbeq ip, [sb, #0x88] -> bleq

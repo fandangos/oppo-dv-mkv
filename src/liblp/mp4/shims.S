@@ -516,3 +516,25 @@ k_mmed:                        @ mrMkvSetFileInf 0x3d252c (bl, in front of dvhoo
     .global h_hand
 h_scom: .word 0                @ c_scom_get_support_format, and where its handle is (player program)
 h_hand: .word 0
+
+    .section .text.cave4,"ax"
+    .arm
+    .global k_mkvbuf
+@ MKV over HTTP (DLNA): the parser refills its read buffer by u4GetParserBufSize(1), the sector size: 512 bytes for
+@ network files, so a big file's index (Cues, read in order) took thousands of HTTP requests (~85 s before a 13 GB
+@ file started; STOP meanwhile left the renderer stuck). For network files (+0x2809) 16 KiB, when the buffer (+0x21ec)
+@ holds 32 KiB; mrReadFileToBuffer clips a read at the end of the file. Local, USB and SMB files: unchanged.
+k_mkvbuf:                      @ mrMkvReadDataFromBuffer 0x3b3b34 "bl u4GetParserBufSize" (r0 = parser, r1 = 1)
+    ldr r1, [r0, #0x38]
+    movw r2, #0x2809
+    ldrb r2, [r0, r2]
+    cmp r2, #0
+    beq 1f
+    cmp r1, #0x4000
+    bhs 1f
+    movw r2, #0x21ec
+    ldr r2, [r0, r2]
+    cmp r2, #0x8000
+    movhs r1, #0x4000
+1:  mov r0, r1
+    bx lr
