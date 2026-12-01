@@ -30,6 +30,7 @@ wrm(){ printf "$(echo $2 | sed 's/../\\x&/g')" | dd of=/dev/mem bs=1 seek=$(pa $
 le(){ printf '%02x%02x%02x%02x' $(($1 & 255)) $(($1 >> 8 & 255)) $(($1 >> 16 & 255)) $(($1 >> 24 & 255)); }
 CAVE=0x7eb53688; CEND=0x7eb53f08; CLEN=2176               # STUB + the six data addresses (LITS) + the cave's own tail (CTAIL)
 CAVE2=0x7eb45298; CLEN2=1072                         # STUB2; STUB2N = STUB2 without the kernel calls
+OLDL="2148 2172"; OLDL2=952                          # what earlier releases wrote there (v2.0.0, v2.1.1; v2.1.2 to v2.2.0)
 # hooks, site:stock:hooked, in the order they are switched on. The first wraps update_md_for_hdmi (L5); then:
 # append to the HDMI metadata, generated metadata, parser -> metadata buffer, second list, unknown level, reset;
 # the last one runs every vsync (VDP_Routine): L5 widened again for graphics shown while paused.
@@ -65,13 +66,21 @@ state(){
     case $w in ${r%%:*}) ;; ${r#*:}) p=$((p + 1));;
     *) t=$(bt $a $w) && incave $t && o=$((o + 1)) || { echo "unexpected $w at $a"; return 1; };; esac; done
   c=$(rdm $CAVE $CLEN); c2=$(rdm $CAVE2 $CLEN2)
-  case $c in $STUB$LITS$CTAIL) m=1;; $CORIG) m=0;; *) m=2;; esac
-  case $c2 in $K2) m2=1;; $CORIG2) m2=0;; *) m2=2;; esac
+  # (v2.1.1 wrote its data addresses at bytes 2148-2171: left over when v2.0.x switched it off)
+  case $c in $STUB$LITS$CTAIL) m=1;; $CORIG) m=0;; *) left "$c" $CORIG "$OLDL" $STUB$LITS$CTAIL "$(printf '%4296s' '' | tr ' ' x)$LITS$(echo $CORIG | cut -c4345-)" && m=3 || m=2;; esac
+  case $c2 in $K2) m2=1;; $CORIG2) m2=0;; *) left "$c2" $CORIG2 "$OLDL2" $STUB2 $STUB2N && m2=3 || m2=2;; esac
   if [ $o = 0 ] && [ $m = 1 ] && [ $m2 = 1 ] && [ $p = $n ]; then echo on
   elif [ $((p + o)) = 0 ] && [ $m != 2 ] && [ $m2 != 2 ]; then echo off   # nothing leads to the caves
   elif [ $o = 0 ] && [ $m = 1 ] && [ $m2 = 1 ]; then echo partial
   elif [ $((p + o)) -gt 0 ] && [ $m != 0 ]; then echo other               # another version of this patch is on
   else echo "unexpected bytes in the caves at $CAVE / $CAVE2"; return 1; fi; }
+# a cave that an older version switched off: stock for the length that version wrote (OLDL / OLDL2, bytes, every
+# released length shorter than today's), then the rest of today's stub, left over from a newer version that was on
+# before (the player keeps the kernel's RAM through Network Standby). Nothing can reach it once no hook leads there.
+# $1 cave, $2 stock, $3 lengths, $4... today's blobs
+left(){ lv=$1; lo=$2; ll=$3; shift 3   # own variable names: state() uses n p o d v
+  for lk in $ll; do lh=$(echo $lo | cut -c1-$((lk * 2))); [ "${lv#"$lh"}" = "$lv" ] && continue
+    for lb in "$@"; do [ "${lv#"$lh"}" = "$(echo $lb | cut -c$((lk * 2 + 1))-)" ] && return 0; done; done; return 1; }
 # a hook of another version of this patch leads into one of the two caves (cave 2 up to its page end)
 incave(){ { [ $1 -ge $((CAVE)) ] && [ $1 -lt $((CEND + 256)) ]; } || { [ $1 -ge $((CAVE2)) ] && [ $1 -lt $((0x7eb46000)) ]; }; }
 # where a branch word $2 at $1 goes
