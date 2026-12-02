@@ -108,7 +108,9 @@ OLD_PATCHED = [(0x7eaac99c, '577dfbea'), (0x7eb26d9c, 'f495f9eb'), (0x7eb215cc, 
                (0x7e9be5a0, '443bfeea'), (0x7eabb880, '9f46faeb'),
                # v1.4.0 .. v2.0.0-beta (the second-cave stubs after vdp_gate moved in v2.0.1-beta)
                (0x7eac8954, '3712faeb'), (0x7eb26968, '3c9af81a'), (0x7e9b60cc, '7b5cfeeb'), (0x7e9be5a0, '5f3bfeea'),
-               (0x7eabb880, 'bc46faeb')]
+               (0x7eabb880, 'bc46faeb'),
+               # v2.0.1-beta .. v2.4.2-beta (the SPS guards moved when rdfix grew in v2.4.3)
+               (0x7eb26d9c, '0d96f9eb'), (0x7eb215cc, '33acf9eb')]
 # Fingerprint of the bdpdrv1 module the blob was built for (read-only check before anything is written):
 # continuation instructions after each hook and entry words of the module functions the blob calls. The ANCHORS then
 # give the data offset of the driver build.

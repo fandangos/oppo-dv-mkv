@@ -12,7 +12,7 @@
  *  2. rdfix()   i4ESM_FifoRdPtrSet: the base layer (BL) and EL decoders share one video FIFO but release it through
  *               separate ESM handles; the MKV splitter refills according to the EL handle. The 1080p EL decodes far
  *               ahead of the 4K BL, so the splitter overwrote BL data before it was decoded. The EL's release is
- *               clamped to the BL's read pointer.
+ *               clamped to the BL's read pointer, and moved along with it while clamped.
  *  3. sync_stub u4VDP_AssignSyncCtrl (entry.S): the MKV path gives the EL video plane (VDP1) an AV-sync controller but
  *               never the BL plane (VDP0); with audio as master this hard-locks the SoC when the EL plane starts.
  *               Unless VDP0 got one in the last 5 s (TS / Blu-ray keep stock flow), it is redirected to VDP0
@@ -104,10 +104,9 @@ void elfix(u32 *bs, u32 vld, u32 lr)
 {
     struct st *s = &elstat;
     u32 rd = bs[0], ea = bs[1], sa = bs[2];
-    s->calls++;
     u32 en = s->enable;
     if (!(en & 1)) return;
-    if (sa < LOWMEM_LO || ea > LOWMEM_HI || sa >= ea || rd < sa || rd >= ea || ((sa | ea) & 0xfff)) { s->bad++; return; }
+    if (sa < LOWMEM_LO || ea > LOWMEM_HI || sa >= ea || rd < sa || rd >= ea || ((sa | ea) & 0xfff)) return;
     if (sa == s->esa && s->eea > sa && s->eea < ea && rd < s->eea) ea = s->eea;   /* ESM ring end (bs end can be larger) */
     u8 *b = (u8 *)sa; u32 n = ea - sa, p = rd - sa, el, fx, why;
     u32 d = p >= s->prevel ? p - s->prevel : p + n - s->prevel;
@@ -123,16 +122,14 @@ void elfix(u32 *bs, u32 vld, u32 lr)
         w -= sa; w = w >= p ? w - p : w + n - p;
         if (w > lim) lim = w;
     }
-    if (!lim) { s->bad++; return; }
+    if (!lim) return;
     u32 len = scan(b, n, p, 0, sa, &el, &fx, &why, lim);
-    if (why) s->longs++;
     if (!el || why) return;                      /* BL / other, or EL AU not complete */
     s->prevel = p; s->gated = len;               /* remember this EL AU */
     if (!fx) return;                             /* already rewritten */
     if (!(en & 2)) return;
     scan(b, n, p, 1, sa, &el, &fx, &why, lim);
     s->elaus++;
-    s->fixes += fx;
 }
 
 /* i4ESM_FifoRdPtrSet(handle, rd) entry: in single-stream DV the BL and EL decoders release the SAME video FIFO memory
@@ -155,18 +152,31 @@ u32 rdfix(u32 h, u32 rd)
     if (!f) return rd;
     u32 sa = f[0], ea = f[1], wr = f[3], n = ea - sa;
     if (rd < sa || rd > ea || wr < sa || wr > ea || !n) return rd;
-    s->rdcalls++;
-    u32 blh = ESID_HANDLE(0);
-    if (h == blh || h == ESID_HANDLE(1)) { s->esa = sa; s->eea = ea; }   /* video FIFO only (audio/subtitles use this too) */
-    if (h != ESID_HANDLE(1) || h == blh) return rd;
+    u32 blh = ESID_HANDLE(0), elh = ESID_HANDLE(1);
+    if (h == blh || h == elh) { s->esa = sa; s->eea = ea; }   /* video FIFO only (audio/subtitles use this too) */
+    if (h == blh) {
+        /* the EL's release was held at the BL's: move it along. Left behind, the writer passes it (the firmware's
+         * BL/EL pair check in u4ESM_FifoAvailDataSizeGet is off while the EL queue is empty), and once that check is
+         * on again it takes the stale EL pointer, just behind the writer, as "almost nothing unread": the splitter
+         * then overwrote BL pictures still being decoded at sudden bitrate jumps (issue #27). The EL's own last
+         * release (rdtick) is kept: once the BL has passed it, the EL is the one behind and keeps that. */
+        u32 *fe = esm_fifo(elh);
+        if (s->rdlag && fe && fe[0] == sa) {
+            u32 q = s->rdtick, p = f[2], dq = q >= p ? q - p : q + n - p, db = rd >= p ? rd - p : rd + n - p;
+            if (dq < db) { fe[2] = q; s->rdlag = 0; } else fe[2] = rd;   /* measured from the BL's old rd */
+        }
+        return rd;
+    }
+    if (h != elh) return rd;
     u32 *fb = esm_fifo(blh);
     if (!fb || fb[0] != sa) return rd;           /* not single-stream DV (BL/EL in separate FIFOs) */
     /* only the EL's release is clamped to the BL's: the splitter follows the EL handle and the EL runs ahead */
     u32 o = fb[2];
+    s->rdlag = 0; s->rdtick = rd;
     if (o < sa || o > ea) return rd;
     u32 mine = wr >= rd ? wr - rd : wr + n - rd, theirs = wr >= o ? wr - o : wr + n - o;
     if (theirs <= mine) return rd;
-    s->rdfixed++;
+    s->rdlag = 1;
     return o;
 }
 
@@ -182,7 +192,7 @@ void clrfix(u32 h)
     if (!(s->enable & 4096) || s->clrbusy || !f) return;
     s->clrbusy = 1;                              /* vESM_FifoClear below comes back here */
     for (i = 0; i < 64; i++)
-        if (i != h && (g = esm_fifo(i)) && g[0] == f[0]) { vESM_FifoClear(i); s->clrs++; }
+        if (i != h && (g = esm_fifo(i)) && g[0] == f[0]) vESM_FifoClear(i);
     s->clrbusy = 0;
 }
 
@@ -195,8 +205,8 @@ void vdp_off(u32 esid)
 {
     struct st *s = &elstat;
     u32 arr = VDP_G[0x34 / 4];
+    if (esid == 1) s->rdlag = 0;                 /* EL stopped: its release is not held any more */
     if (!(s->enable & 1024) || esid != 1 || !arr || *(volatile u32 *)(arr + 0x880 + 0x118) != 2) return;
-    s->waits++;
     VDP_SetEnable(1, 0);
 }
 
@@ -219,7 +229,6 @@ u32 spsfix(u32 ctx, u32 base, u32 pic)
     if (wh[0] <= 1920) { elstat.elw = wh[0]; elstat.elh = wh[1]; return r; }   /* the EL's own size */
     sps[0x2b4] = 0;                                     /* SPS not valid */
     if (elstat.elw) { wh[0] = elstat.elw; wh[1] = elstat.elh; }   /* frame buffers are sized from this slot */
-    elstat.timeouts++;
     return 0xff03;
 }
 
@@ -234,5 +243,4 @@ void ppfix(u32 esid, u32 a, u32 b, u32 c, u32 *o)
     if (esid != 1 || !(elstat.enable & 2048) || !(e = ESINFO(1)) || o[0] <= 1920) return;
     if (*(u8 *)(e + 0x650ac) != 1 || *(u8 *)(e + 0x650af) != 1) return;
     o[0] = o[4]; o[1] = o[5]; o[2] = o[6]; ((u8 *)o)[12] = ((u8 *)o)[28];
-    elstat.timeouts++;
 }
