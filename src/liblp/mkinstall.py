@@ -5,7 +5,8 @@
 #   mp4/build/mp4b.bin  MP4 moov pre-scan (language list), over vMPCTestDvdRwdSpeedThr (MPC self-test code)
 #   mp4/build/mp4c.bin  subtitle fixes: MKV VobSub palette on a switch, MP4 VobSub frame size, over vMPCTestOperation1
 #   mp4/build/mp4d.bin  progressive/interlaced from the H.264 / HEVC headers (MKV, MP4), over vMPCTestDvdRwdThr
-# dvhook.sh on|off|status|hvcc on|off|scan on|off|dv on|off|dvaddr|langs CODE...|forced on|off|h10 on|off dv|hdr10plus|fsaddr|mkv Checks liblp's md5 and every site's original contents, and verifies the written blobs.
+#   mp4/build/mp4j.bin  Dolby Atmos in MP4 Dolby Digital Plus, MP4 menu codecs, over vMPCTestOperation6
+# dvhook.sh on|off|status|hvcc on|off|scan on|off|dv on|off|dvaddr|langs CODE...|forced on|off|h10 on|off dv|hdr10plus|fsaddr|mkv|atmos Checks liblp's md5 and every site's original contents, and verifies the written blobs.
 import os, struct, subprocess
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 def load(stem):
@@ -24,6 +25,7 @@ blob7 = open('mp4/build/mp4f.bin', 'rb').read()   # MP4 tx3g styles (same ELF, s
 blob8 = open('mp4/build/mp4g.bin', 'rb').read()   # MKV language list, forced subtitles (same ELF, section .cave8)
 blob9 = open('mp4/build/mp4h.bin', 'rb').read()   # Atmos in Dolby Digital Plus, audio names (same ELF, section .cave9)
 blob10 = open('mp4/build/mp4i.bin', 'rb').read()   # HDR10+ (same ELF, section .cave10)
+blob11 = open('mp4/build/mp4j.bin', 'rb').read()   # MP4 Dolby Digital Plus Atmos (same ELF, section .cave11)
 rowstub = open('build/rowstub.bin', 'rb').read()   # subtitle menu rows: trampoline in the player program (rowstub.S)
 RS, RS_LEN = 0x1c07700, 0x100                            # its place: the jailbreak's free .text1 (after the DLNA hook)
 assert len(rowstub) <= RS_LEN and rowstub[:4] == b'RROW'
@@ -54,9 +56,13 @@ CAVE9, CAVE9_LEN = 0x52d25c, 0x41c                       # vMPCTestPlayVcdThr
 CAVE9_ORIG = 'f0402de914d04de298639fe598339fe5'          # its first 16 bytes in liblp e39b358c
 CAVE10, CAVE10_LEN = 0x5334d8, 0x2e0                       # vMPCTestPlayMpgThr
 CAVE10_ORIG = '73402de944629fe5f6a8f0eb40329fe5'          # its first 16 bytes in liblp e39b358c
+CAVE11, CAVE11_LEN = 0x5410bc, 0x724                     # vMPCTestOperation6 (called only by the MPC self-tests)
+CAVE11_ORIG = 'f0472de958769fe558369fe507708fe0'          # its first 16 bytes in liblp e39b358c
 ML, MLLEN = 0x757d00, 0x100                              # mp4.c struct ml (MKV language list)
 NLONG, NSHORT, NWIDE = 0x757cd8, 0x757e50, 0x757fc8       # mp4.c atmos_names: the Atmos name (bss slack): ASCII 25, ASCII 16, UTF-16 50 bytes
 ST2, ST2LEN = 0x757e80, 0x144                            # mp4.c struct st
+JC, JCLEN = 0x757e60, 0x10                               # mp4.c struct jc (MP4 Dolby Digital Plus Atmos)
+assert f'#define JC_VA 0x{JC:x}u' in open('mp4/mp4.c').read()
 # audio code 0xe (HDCD) as the name of Dolby Digital Plus Atmos in files with both kinds of Atmos track (mp4.c hd_set): its
 # names live in the player program's .text1 (HDCD CDs play while liblp is unloaded): in use, stock texts, Atmos texts
 HD, HDLEN, HDID = 0x1c07580, 0x180, 743                  # after the DLNA ISO hook's data (0x1c074e4), before rowstub; osdmsg string
@@ -80,7 +86,7 @@ QATW = [(0xa72d28, '1c1f224050502528', '1c1f224043432528'),   # codes 2..9: 6, 7
         (0xa72d40, '5050505050505050', '2850505050505050'),   # codes 0x1a..0x21: 0x1a -> the "MP3" case (0x28)
         (0xa72d78, '04a8364922e004a8', '04a8dff8d8f004a8')]   # ldr r1, [pc, #0xd8]; b -> ldr.w pc, [pc, #0xd8]
 QATL, QATLV = 0xa72e54, 0xd60d6b                               # that literal: "MP3" -> qatstub's entry (+12, Thumb)
-assert len(blob) <= 0x400 and len(blob2) <= CAVE2_LEN and len(blob3) <= CAVE3_LEN and len(blob4) <= CAVE4_LEN and len(blob5) <= CAVE5_LEN and len(blob6) <= CAVE6_LEN and len(blob7) <= CAVE7_LEN and len(blob8) <= CAVE8_LEN and len(blob9) <= CAVE9_LEN and len(blob10) <= CAVE10_LEN and 0x757cd4 <= NLONG and NLONG + 25 <= ML and ML + MLLEN <= ST and ST + STLEN <= NSHORT and NSHORT + 16 <= ST2 and ST2 + ST2LEN <= NWIDE and NWIDE + 50 <= 0x758000
+assert len(blob) <= 0x400 and len(blob2) <= CAVE2_LEN and len(blob3) <= CAVE3_LEN and len(blob4) <= CAVE4_LEN and len(blob5) <= CAVE5_LEN and len(blob6) <= CAVE6_LEN and len(blob7) <= CAVE7_LEN and len(blob8) <= CAVE8_LEN and len(blob9) <= CAVE9_LEN and len(blob10) <= CAVE10_LEN and len(blob11) <= CAVE11_LEN and 0x757cd4 <= NLONG and NLONG + 25 <= ML and ML + MLLEN <= ST and ST + STLEN <= NSHORT and NSHORT + 16 <= JC and JC + JCLEN <= ST2 and ST2 + ST2LEN <= NWIDE and NWIDE + 50 <= 0x758000
 hx = lambda b: ''.join('\\x%02x' % c for c in b)
 
 # code sites: (VA, original 4 bytes, new 4 bytes)
@@ -106,6 +112,11 @@ code.append((0x3c0894, struct.pack('<I', 0x05c9c088), bl(0x3c0894, syms2['k_alan
 for va, w in ((0x3c0898, 0x05c9c089), (0x3c089c, 0x05c9c08a)): code.append((va, struct.pack('<I', w), struct.pack('<I', 0xe1a00000)))   # -> nop
 code.append((0x3bac6c, struct.pack('<I', 0xe3a0000b), bl(0x3bac6c, syms2['k_thd'])))         # mov r0, #11 -> bl k_thd: 0x1a / 8 (Atmos)
 code.append((0x4e7fb4, bl(0x4e7fb4, 0x1670a0), bl(0x4e7fb4, syms2['k_aelm'])))               # vMsgAElmStrmCallback: decoder's audio name
+# MP4 Dolby Digital Plus with Atmos (dec3 with flag_ec3_extension_type_a; mp4.c mp4_ec3): code 8 like MKV Atmos. The 'ec-3'
+# entry of vMP4STSDHandle reads the dec3 (m_ec3); mrUpdateAudDecType's code of the track playing (m_aud); mp4_lang the
+# menu rows; the long-press panel through k_aelm (mp4_aelm); the proxy's mrStop / mrUnInit / ~ forget it (data sites).
+code.append((0x42fce4, struct.pack('<I', 0xe3a0300f), bl(0x42fce4, syms2['m_ec3'], B_AL)))    # mov r3, #15 -> b m_ec3
+code.append((0x3e95c4, struct.pack('<I', 0xe58d5014), bl(0x3e95c4, syms2['m_aud'], B_AL)))    # str r5, [sp, #0x14] -> b m_aud
 code.append((0x3b68e4, struct.pack('<I', 0x9a00000b), struct.pack('<I', 0xea00000b)))        # mrParseTrackAudio: bls -> b
 # (Oppo bug: an audio track after the 10th set the count back to 9 and wrote its audio values over the 10th record,
 # then took that record: the last audio track of the file replaced the 10th; now later tracks are left out cleanly)
@@ -178,6 +189,10 @@ data = [(0x6ee3a4, [0x402628], syms2['m_moov']),             # MP4 box dispatch 
         (0x6de630, [0x3dfa9c], syms2['k_stop']),             # MKV proxy vtable: mrStop (the proxy is not destroyed on stop)
         (0x6de614, [0x3d7780], syms2['k_uninit']),           # MKV proxy vtable: mrUnInit
         (0x6ead24, [0x3c83f0, 0x14ac64], syms2['k_dtor']),   # GOT: the same destructor (resolved, or lazy = .plt)            # MKV proxy vtable: mrChangeSpStNo (forced subtitles)
+        (0x6de768, [0x3e1d80], syms2['m4_dtor']),            # MP4 proxy vtable: destructor (forget the playing MP4: Atmos panel name)
+        (0x6de790, [0x3fece0], syms2['m4_stop']),            # MP4 proxy vtable: mrStop
+        (0x6de774, [0x3e41f8], syms2['m4_uninit']),          # MP4 proxy vtable: mrUnInit
+        (0x6eba1c, [0x3e1d80, 0x14ac64], syms2['m4_dtor']),  # GOT: the same destructor (resolved, or lazy = .plt)
         (0x6ee2a0, [0x402920], syms2['m_mdhd']),             # MP4 box dispatch table: mdhd handler
         (0x6ee2b4, [0x403cc4], syms2['m_hdlrbox']),          # MP4 box dispatch table: hdlr handler
         (0x6ee354, [0x4304d8], syms2['m_tkhd']),             # MP4 box dispatch table: tkhd handler (VobSub frame size)
@@ -318,6 +333,7 @@ on)
   c=$(rd $((B + {CAVE8:#x})) 16); [ "$c" = {CAVE8_ORIG} ] || [ "$c" = {blob8[:16].hex()} ] || {{ echo "unexpected code at {CAVE8:#x}: $c"; exit 1; }}
   c=$(rd $((B + {CAVE9:#x})) 16); [ "$c" = {CAVE9_ORIG} ] || [ "$c" = {blob9[:16].hex()} ] || {{ echo "unexpected code at {CAVE9:#x}: $c"; exit 1; }}
   c=$(rd $((B + {CAVE10:#x})) 16); [ "$c" = {CAVE10_ORIG} ] || [ "$c" = {blob10[:16].hex()} ] || {{ echo "unexpected code at {CAVE10:#x}: $c"; exit 1; }}
+  c=$(rd $((B + {CAVE11:#x})) 16); [ "$c" = {CAVE11_ORIG} ] || [ "$c" = {blob11[:16].hex()} ] || {{ echo "unexpected code at {CAVE11:#x}: $c"; exit 1; }}
   restore
   printf '{hx(blob)}' | dd of=$M bs=1 seek=$((B + {CAVE:#x})) conv=notrunc 2>/dev/null
   [ "$(rd $((B + {CAVE:#x})) {len(blob)})" = "{blob.hex()}" ] || {{ echo "blob verify failed"; exit 1; }}
@@ -339,9 +355,12 @@ on)
   [ "$(rd $((B + {CAVE9:#x})) {len(blob9)})" = "{blob9.hex()}" ] || {{ echo "blob verify failed (Dolby Digital Plus)"; exit 1; }}
   printf '{hx(blob10)}' | dd of=$M bs=1 seek=$((B + {CAVE10:#x})) conv=notrunc 2>/dev/null
   [ "$(rd $((B + {CAVE10:#x})) {len(blob10)})" = "{blob10.hex()}" ] || {{ echo "blob verify failed (HDR10+)"; exit 1; }}
+  printf '{hx(blob11)}' | dd of=$M bs=1 seek=$((B + {CAVE11:#x})) conv=notrunc 2>/dev/null
+  [ "$(rd $((B + {CAVE11:#x})) {len(blob11)})" = "{blob11.hex()}" ] || {{ echo "blob verify failed (MP4 Atmos)"; exit 1; }}
   dd if=/dev/zero of=$M bs=1 seek=$((B + {ST:#x})) count={STLEN} conv=notrunc 2>/dev/null
   dd if=/dev/zero of=$M bs=1 seek=$((B + {ST2:#x})) count={ST2LEN} conv=notrunc 2>/dev/null
   dd if=/dev/zero of=$M bs=1 seek=$((B + {ML:#x})) count={MLLEN} conv=notrunc 2>/dev/null
+  dd if=/dev/zero of=$M bs=1 seek=$((B + {JC:#x})) count={JCLEN} conv=notrunc 2>/dev/null
   for e in $DSITES; do a=$((B + ${{e%%:*}})); wv $a $((B + ${{e##*:}})); done
   for e in $ZSITES; do a=$((B + ${{e%%:*}})); wv $a $((B + ${{e#*:}})); done
   for e in $SITES; do a=$((B + ${{e%%:*}})); r=${{e#*:}}; w4 $a "$(esc ${{r#*:}})"; done
@@ -451,6 +470,8 @@ wrap)    # text subtitle word wrap width in narrow characters (0 = built-in defa
   echo "text wrap width: $((0x$(rd $((B + {ST2 + 0x135:#x})) 1)))";;
 mkv)     # MKV language list: parser, skip[4], hits[3] (scans, chose, left out), sublang << 16 | osd, na ns sel rd, arm fopt nst -, fn_sub fn_osd tab
   echo "mkv=$(rd $((B + {ML:#x})) 56)";;
+atmos)   # MP4 Dolby Digital Plus Atmos (mp4.c struct jc): parser, moov count, proxy playing, mask cur ec-3s Atmos found; code 8's names
+  echo "jc=$(rd $((B + {JC:#x})) {JCLEN}) long=$(rd $((B + {NLONG:#x})) 24) short=$(rd $((B + {NSHORT:#x})) 16)";;
 txt)     # text subtitle counters: lines cleaned, lines at the top + 0x10000 x external UTF-8 files, last decoder
   echo "txt=$(rd $((B + {ST2 + 0x134:#x})) 16)";;
 off)

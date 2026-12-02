@@ -33,6 +33,11 @@ orig_mkvuninit = 0x3d7780; /* CLpMkvMediaManagerProxy::mrUnInit */
 orig_mkvdtor = 0x3c83f0;  /* CLpMkvMediaManagerProxy::~CLpMkvMediaManagerProxy (D1) */
 orig_mapcode = 0x1670a0;  /* .plt CLpMpcWrapper::mrMapPBACodeMode */  /* CLpMkvMediaManagerProxy::mrChangeSpStNo */
 orig_mkvsetstrm = 0x14e050; /* .plt CLpMkvMediaManagerProxy::mrMkvSetStreamInf */
+ec3_ret = 0x42fce8;        /* vMP4STSDHandle: after "mov r3, #15" of the 'ec-3' entry */
+aud_ret = 0x3e95c8;        /* mrUpdateAudDecType: after "str r5, [sp, #0x14]" (bl mrGetStreamInfo) */
+orig_mp4stop = 0x3fece0;   /* CLpMp4MediaManagerProxy::mrStop */
+orig_mp4uninit = 0x3e41f8; /* CLpMp4MediaManagerProxy::mrUnInit */
+orig_mp4dtor = 0x3e1d80;   /* CLpMp4MediaManagerProxy::~CLpMp4MediaManagerProxy (D1) */
 rSpsTsData = 0x757c60;          /* PG timer of the subtitle decoder: +0x18 id, +0x20 when (u64), +0x28 pending */
 mrSpsThreadTriggerEvtSetEx = 0x577054;  /* (runtime VA; Ghidra shows +0x10000) */
 SECTIONS {
@@ -52,6 +57,8 @@ SECTIONS {
   .text : { KEEP(*(.text.entry)) *(.text .text.*) *(.rodata*) }
   . = 0x53e410;            /* vMPCTestSendSetFileInf2Pipe, 0x898 bytes: MKV language list, forced subtitles */
   .cave8 : { *(.langsel) }
+  . = 0x5410bc;            /* vMPCTestOperation6, 0x724 bytes: Dolby Atmos in MP4 Dolby Digital Plus, MP4 menu codecs */
+  .cave11 : { *(.mp4atm) *(.mp4atm.rodata) }
   . = 0x542360;            /* vMPCMpgFilePbTest, 0x9fc bytes: text subtitles (tags, top position) */
   .cave6 : { *(.subtext) *(.subtext.rodata) }
   /DISCARD/ : { *(.interp) *(.dynsym) *(.dynstr) *(.hash) *(.gnu.hash) *(.dynamic) *(.ARM.exidx*) *(.ARM.extab*) *(.comment) *(.data*) *(.bss*) *(.debug*) }
