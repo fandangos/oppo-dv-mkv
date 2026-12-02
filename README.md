@@ -811,17 +811,20 @@ it privately.
 3. Power the player **off**. Plug the stick into the **rear** USB port, and make sure no other USB storage is
    connected. Power the player **on**.
    - At boot the player runs `AutoScript/install.sh` from the stick. It takes a second or two.
-4. When the home menu is up, the player shows a message that stays until you act on it (since v2.4.0):
-   **1. REMOVE THE USB STICK / 2. UNPLUG THE POWER CABLE FOR 10 SECONDS (THE POWER BUTTON IS NOT ENOUGH)**. Do
-   that: the power button only puts the player in standby, and the old patches stay in memory.
+4. When the home menu is up, the player shows **"oppo-dv-mkv <version> installed / THE PLAYER RESTARTS BY ITSELF
+   NOW"** and restarts a few seconds later (since v2.4.3). The stick can stay in: the installer renames
+   `AutoScript/AutoScript.TSS` to `AutoScript.TSS.done`, so it does not run again at the next boot. To run the same
+   zip again, copy it to the stick again (or rename the file back).
+   - If the player cannot restart by itself (or with versions before v2.4.3), the message reads **1. REMOVE THE USB
+     STICK / 2. UNPLUG THE POWER CABLE FOR 10 SECONDS (THE POWER BUTTON IS NOT ENOUGH)**. Do that: the power button
+     only puts the player in standby, and the old patches stay in memory. Then plug it back in and power it **on**.
 5. (Optional) On a PC, open **`oppo-dv-mkv-result.txt`** in the root of the stick. Its first line says
    **`INSTALLED`** or **`FAILED`**, then one line per part: `installed`, `NOT installed` with the reason,
    `not needed` with the reason, or `not in this zip`. `FAILED` means nothing could be installed, and nothing was
    changed (`NOTHING TO INSTALL`: the player does not need what is in this zip, nothing was changed). The full log
-   is `oppo-dv-mkv.log`.
-6. Plug the power cable back in and power the player **on**. From now on the fix is applied automatically at every
-   boot. About 25 seconds after power-on the player shows `OPPO-DV-MKV <version>` for 10 seconds (see
-   [Boot message](#boot-message-v210)).
+   is `oppo-dv-mkv.log`. A failed install, the check zip and `NOTHING TO INSTALL` do not restart the player.
+6. From now on the fix is applied automatically at every boot. About 25 seconds after power-on the player shows
+   `OPPO-DV-MKV <version>` for 10 seconds (see [Boot message](#boot-message-v210)).
 
 The installer also works as an updater: running a newer release the same way replaces the files (it updates any
 earlier version in place, also one chained to jb_overlay, and resets the fail-safe counters). You can switch
@@ -831,7 +834,8 @@ are not.
 ## Uninstall and emergency off switch
 
 - **Uninstall:** download `oppo-dv-mkv-vX.Y.Z-uninstall.zip` and use it exactly like the installer. The log should
-  say **`UNINSTALLED`**. After the next power cycle the player behaves as before the install.
+  say **`UNINSTALLED`**. The player restarts by itself (since v2.4.3; before, unplug it for 10 seconds) and then
+  behaves as before the install.
 - **Built-in fail-safes:** the boot wrapper switches the patches off by itself and boots a stock player:
   - if two boots in a row never reach a healthy state, which the patcher marks 90 seconds after start, the next boot
     runs without patches and the one after it tries them again (`wrapper.log` says `patches skipped for this boot`).
@@ -940,7 +944,8 @@ are not.
 - **An update needed a second install (DLNA disc images, boot message, SMB or Setup > Extras missing after the first),
   or the boot message never went away (v2.3.0 to v2.4.1):** fixed in v2.4.2-beta.
 - **"Power off" with Network Standby on does not restart the player:** patches stay in memory and an update or a
-  changed option is not applied. Unplug the player for 10 seconds instead.
+  changed option is not applied. Unplug the player for 10 seconds instead (since v2.4.3 the installer restarts the
+  player itself after an install).
 - **MKV DV stopped working after a firmware update.** The patches only apply to the firmware they were made for, so
   the patcher logs a mismatch and does nothing.
 - **Check that it is active:** `dvmkv.log` on the player should contain `dvhook: dvhook ON`, `p7kel: p7kel ON`,
@@ -1004,6 +1009,13 @@ so the splitter overwrote base-layer pictures that had not been decoded yet.
 **Fix:** a kernel hook on the FIFO release clamps the enhancement layer's release to the base layer's read position.
 Only the EL is clamped. An earlier version that also held the base layer back to a lagging EL deadlocked TS playback
 with audio: the FIFO filled up, the demuxer could not deliver audio, and AV sync never started.
+
+**Since v2.4.3 (#27):** the clamped EL position is moved along each time the base layer releases. Left where it was,
+it went stale while the EL waited for data; the writer passed it while the player's own BL/EL free-space check
+(`u4ESM_FifoAvailDataSizeGet`, the lower of the two read positions) was idle, and when that check came back it took
+the stale position as "almost nothing unread". At sudden bitrate jumps (a nearly full FIFO) the splitter then wrote
+several MB over base-layer pictures still being decoded. Once the base layer passes the EL's own last release, the EL
+is the one behind and keeps its own position.
 
 ### 4. Pictures across the end of the ring buffer were not fixed
 
@@ -2109,6 +2121,32 @@ requests.
 
 ## Changelog
 
+- **v2.4.3-beta: profile 7 picture breakup at bitrate jumps, the player restarts by itself after an install, faster
+  MKV start over DLNA, update fixes.** A beta: tested on one player (RU).
+  - **Profile 7 MKV: picture breakup or freeze where the bitrate jumps (#27):** at a sudden jump (e.g. 30 to 85 Mbps
+    at a scene cut) the video buffer ran full and new data overwrote base-layer pictures that were still being
+    decoded: ghosting of the previous scene for a second or two, decoder timeouts, and with worse luck a frozen
+    picture. The enhancement layer's read position, held back to the base layer's by oppo-dv-mkv since v1.0.0, was not
+    moved along when the base layer advanced; the player's own free-space check then took that stale position as
+    "almost nothing left to read". It now moves with the base layer.
+  - **No more unplugging after an install:** after installing or uninstalling, the player shows "THE PLAYER RESTARTS
+    BY ITSELF NOW" and restarts a few seconds later (method shared by a user on AVForums: the system's own
+    `shutdown -n`, which does not hang like Oppo's restart). Before it restarts, the installer checks that it has
+    finished and that the installed files are in place, renames `AutoScript/AutoScript.TSS` to `AutoScript.TSS.done`
+    (a stick left in the player does not install again) and remounts the stick read-only, so it is left clean. If
+    anything of that fails, the old message (unplug the power cable) is shown instead.
+  - **Update over v2.2.0 stopped with "TV-led DV metadata: unexpected bytes in the caves":** the player keeps the
+    kernel's memory through Network Standby, and an older version switching the fix off left part of a newer one
+    behind. Such left-overs are now recognised; other unexpected bytes are still refused.
+  - **MKV over DLNA starts faster:** the player read a big file's index 512 bytes per network request (about 85 s
+    before a 13 GB file started; STOP during that time could leave the DLNA renderer stuck). Network files are now
+    read 16 KiB at a time. Local, USB and SMB files are unchanged.
+  - **Bug reports:** the check zip also copies the installed version's logs to a folder `oppo-dv-mkv-logs` on the
+    stick (see [Checking a player without installing anything](#checking-a-player-without-installing-anything)).
+  - **autoABC removed half way:** when its uninstaller stopped before putting jb_overlay's `brick_monitor` back, the
+    installer now refuses (like with autoABC installed) instead of installing next to it.
+  - **Boot fail-safe:** a player that keeps restarting itself within 30 s now trips it too (one boot without patches).
+  - Release zips are reproducible (same source, same SHA256).
 - **v2.4.2-beta: installer, boot message, forced subtitles, audio names, boot with a disc in the tray.** A beta: tested
   on one player (RU).
   - **Install needed two passes:** on a busy boot (the first one after an update) the player's own `ps` prints

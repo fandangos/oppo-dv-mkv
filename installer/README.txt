@@ -46,6 +46,10 @@ The boot message now reads "OPPO-DV-MKV <version>" / "by Vitor Dall'Acqua".
 Since v2.4.2 (beta): one install is enough (a busy first boot no longer removes parts), the boot message goes away
 by itself, and with a disc in the tray at power-on Auto Region waits for it (eject and reload a region-locked disc
 if its region is wrong).
+Since v2.4.3 (beta): profile 7 MKVs no longer break up or freeze where the bitrate jumps; the player restarts by
+itself after an install or uninstall (no unplugging), MKVs over DLNA
+start faster, an update over v2.2.0 no longer stops with "unexpected bytes in the caves", and the check zip also
+copies the installed version's logs to the folder oppo-dv-mkv-logs on the stick (for bug reports).
 
 Also: better subtitles (anti-aliased, thicker outline with black, grey colours for HDR/DV) and a factory menu
 shortcut (Setup > Playback Setup, cursor on Gapless Playback, press 0 0 0 0), for the player programs of every
@@ -80,13 +84,16 @@ INSTALL
   1. Copy the contents of this zip (the AutoScript folder and this file) to the ROOT of the USB stick.
   2. Power the player OFF, plug the stick into the REAR USB port, power the player ON.
      At boot the player runs AutoScript/install.sh from the stick (takes a second or two).
-  3. When the home menu is up the player shows "1. REMOVE THE USB STICK / 2. UNPLUG THE POWER CABLE FOR 10 SECONDS":
-     remove the stick and unplug the power cable for 10 seconds (the POWER button only puts it in standby).
+  3. When the home menu is up the player shows "THE PLAYER RESTARTS BY ITSELF NOW" and restarts a few seconds later
+     (since v2.4.3). The stick can stay in: AutoScript/AutoScript.TSS is renamed to AutoScript.TSS.done, so it does
+     not run again (to run it again, copy the zip to the stick again). If it shows "1. REMOVE THE USB STICK /
+     2. UNPLUG THE POWER CABLE FOR 10 SECONDS" instead: do that (the POWER button only puts it in standby), then plug
+     it back in and power it ON.
   4. Optional: open oppo-dv-mkv-result.txt in the root of the stick on a PC. First line INSTALLED or FAILED, then one
      line per part: installed / NOT installed (with the reason) / not needed (with the reason) / not in this zip.
      First line NOTHING TO INSTALL: this player does not need what is in this zip, nothing was changed.
      Full log: oppo-dv-mkv.log.
-  5. Plug the power cable back in and power the player ON. The fix is now active at every boot.
+  5. The fix is now active at every boot.
 
 UNINSTALL
   Use the oppo-dv-mkv-*-uninstall.zip release the same way (log ends with "UNINSTALLED").

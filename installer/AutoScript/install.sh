@@ -216,6 +216,68 @@ bigwarn(){
   echo "  on screen until the player is restarted: remove the USB stick, unplug the power cable for 10 seconds"
 }
 
+# Since v2.4.3 the player restarts by itself after an install / uninstall. Oppo's own restart (/init -reboot) loops
+# forever on "umount /mnt/ubi_boot" while anything runs from there; sysvinit's "shutdown -n" (method shared by a user
+# on AVForums) goes down by itself instead: every process gets TERM, 1 s later KILL, then sync and restart. The boot
+# wrapper is killed too, so it writes no exit line and no fail-safe file. AutoScript.TSS is renamed first
+# (AutoScript.TSS.done): a stick left in the rear port must not install (and restart) again at the next boot; no
+# restart when that fails. In the background: the player finishes starting and shows the message first.
+# Safeguards before the restart: this installer has finished (its result file written, its log closed), the result
+# says what was done, the installed files are in place (install: our boot wrapper; uninstall: the folder gone), and
+# the stick is remounted read-only (so FAT is clean, like a safe removal; if it stays busy, everything is synced, which
+# is no worse than pulling the plug). If any check fails, or the restart does not happen, the old message (unplug the
+# power cable) is shown. Tests: only with OPPODV_SHUTDOWN (a fake); OPPODV_MOUNT / OPPODV_MOUNTS for the remount.
+SD=${OPPODV_SHUTDOWN:-}; [ -z "$SD" ] && [ -z "$OPPODV_UBI" ] && SD=/sbin/shutdown
+MOUNTS=${OPPODV_MOUNTS:-/proc/mounts}; MNT=${OPPODV_MOUNT:-mount}
+# the stick's device and mount point ("/dev/sda1 /mnt/sda1"): the player's mount has no /etc/mtab, so a remount
+# needs both (with the mount point alone it fails)
+stickmnt(){ awk -v s="$S/" '$3 == "vfat" || $3 == "msdos" || $3 == "exfat" || $3 == "fuseblk" {m = $2 "/"; if (index(s, m) == 1 && length(m) > length(b)) {b = m; d = $1}}
+  END{if (b != "") print d, substr(b, 1, length(b) - 1)}' $MOUNTS 2>/dev/null; }
+done_ok(){   # $1 = installed | removed: the files on the player are what the result says
+  case "$1" in
+  installed) ours && [ "$(m5 $U/bdpprog)" = "$(m5 $S/oppo-dv-mkv/bdpprog)" ] && grep -q "^VERSION=$VERSION\$" $D/dvmkv.sh 2>/dev/null;;
+  removed) [ ! -d $D ] && ! ours;;
+  *) return 1;;
+  esac; }
+restart(){   # $1 = message title, $2 = installed | removed
+  [ -n "$SD" ] && [ -x "$SD" ] || { echo "  no restart from software on this player (${SD:-shutdown} missing)"; return 1; }
+  done_ok $2 || { echo "  the player's files do not match the result ($2): no restart from software"; return 1; }
+  { [ -f $S/AutoScript.TSS ] && mv -f $S/AutoScript.TSS $S/AutoScript.TSS.done && sync && [ ! -e $S/AutoScript.TSS ]; } \
+    || { echo "  AutoScript.TSS could not be renamed on the stick: no restart from software"; return 1; }
+  echo "  AutoScript.TSS renamed to AutoScript.TSS.done (the stick does not run again at the next boot)"
+  echo "  the player restarts by itself in a few seconds"
+  MAIN=$$
+  ( trap '' HUP
+    nope(){ echo "  no restart from software: $*; unplug the power cable"; HEAD="$HEAD2"; result; bigwarn "$1"; exit 0; }
+    W=/tmp/oppo-dv-mkv-msg; rm -rf $W; mkdir $W && cp $S/oppo-dv-mkv/bigmsg.sh $S/oppo-dv-mkv/bigmsg.bin $W/ 2>/dev/null \
+      && [ "$(m5 $W/bigmsg.bin)" = "$(grep " bigmsg.bin\$" $S/oppo-dv-mkv/MD5SUMS | cut -d' ' -f1)" ] \
+      && [ "$(m5 $W/bigmsg.sh)" = "$(grep " bigmsg.sh\$" $S/oppo-dv-mkv/MD5SUMS | cut -d' ' -f1)" ] \
+      && sh $W/bigmsg.sh check >/dev/null 2>&1 && {
+        n=0; while ps ax -o args 2>/dev/null | grep -v grep | grep -q "bootmsg\.sh show" && [ $n -lt 60 ]; do sleep 1; n=$((n+1)); done
+        sh $W/bigmsg.sh show "$1\nTHE PLAYER RESTARTS BY ITSELF NOW\n(THE USB STICK CAN STAY IN)" 15000 2; }
+    u=$(cut -d. -f1 /proc/uptime); [ "$u" -lt 30 ] 2>/dev/null && sleep $((30 - u))
+    sleep ${OPPODV_RESTART_WAIT:-8}
+    # the installer must have finished: result file written, nothing left writing to the stick
+    n=0; while kill -0 $MAIN 2>/dev/null && [ $n -lt 60 ]; do sleep 1; n=$((n+1)); done
+    kill -0 $MAIN 2>/dev/null && nope "the installer is still running" "$1"
+    head -1 $R 2>/dev/null | grep -q " - $(echo $2 | tr a-z A-Z | sed 's/REMOVED/UNINSTALLED/'). The player restarts by itself" \
+      || nope "the result file does not say $2" "$1"
+    done_ok $2 || nope "the player's files changed" "$1"
+    M=$(stickmnt)
+    echo "  restart ($SD -n -r -t 1 now), uptime $(cut -d' ' -f1 /proc/uptime)s; stick ${M#* } read-only first"; sync
+    exec >/dev/null 2>&1   # the log on the stick is closed from here on
+    ro=0; if [ -n "$M" ]; then n=0
+      while [ $n -lt 10 ]; do sync; $MNT -o remount,ro $M 2>/dev/null && { ro=1; break; }; sleep 1; n=$((n+1)); done
+      [ $ro = 1 ] || { echo "  the stick stayed busy (not read-only), restart anyway (all synced)" >>$L; sync; }; fi
+    sync
+    $SD -n -r -t 1 now
+    r=$?; [ $ro = 1 ] && $MNT -o remount,rw $M
+    exec >>$L 2>&1
+    echo "  restart from software did not happen (rc $r)"
+    nope "shutdown returned" "$1"
+  ) </dev/null &
+}
+
 # --- uninstall ---
 if [ -e $S/UNINSTALL ]; then
   if [ -e $U/bdpprog ] && ! ours; then fail "$U/bdpprog belongs to another mod; not touching it"; fi
@@ -227,11 +289,12 @@ if [ -e $S/UNINSTALL ]; then
     echo "  $PN boot script restored"
   else rm -f $U/bdpprog; fi
   sync; rm -rf $D; sync
-  echo "UNINSTALLED. Remove the USB stick and unplug the player's power cable for 10 seconds (the POWER button is not enough): it is then back to its previous behaviour."
-  HEAD="UNINSTALLED. Power-cycle the player: it is back to its previous behaviour."
-  HEAD="UNINSTALLED. Remove the USB stick and unplug the player's power cable for 10 seconds (the POWER button is not enough): it is then back to its previous behaviour."
-  bigwarn "oppo-dv-mkv removed"
-  DV_R="removed"; SUBS_R="removed"; MENU_R="removed"; result
+  DV_R="removed"; SUBS_R="removed"; MENU_R="removed"
+  HEAD2="UNINSTALLED. Remove the USB stick and unplug the player's power cable for 10 seconds (the POWER button is not enough): it is then back to its previous behaviour."
+  HEAD="UNINSTALLED. The player restarts by itself and is then back to its previous behaviour (AutoScript.TSS on the stick was renamed to AutoScript.TSS.done, so it does not run again)."
+  echo "UNINSTALLED."
+  if restart "oppo-dv-mkv removed" removed; then result
+  else HEAD=$HEAD2; echo "$HEAD2"; bigwarn "oppo-dv-mkv removed"; result; fi
   exit 0
 fi
 
@@ -377,8 +440,9 @@ sync
 WHAT=; [ -n "$DV" ] && WHAT="Dolby Vision MKV fix"; [ -n "$SUBS" ] && WHAT="${WHAT:+$WHAT + }subtitle improvements"
 [ -n "$MENU" ] && WHAT="${WHAT:+$WHAT + }factory menu shortcut"
 SKIP=; case "$DV_R$SUBS_R$MENU_R" in *NOT*) SKIP=1;; esac
-echo "INSTALLED $VERSION ($WHAT$([ -n "$CHAIN" ] && echo ", chained to $CN"))$([ -n "$SKIP" ] && echo "; some parts were skipped, see oppo-dv-mkv-result.txt"). Remove the USB stick and unplug the player's power cable for 10 seconds (the POWER button is not enough)."
+echo "INSTALLED $VERSION ($WHAT$([ -n "$CHAIN" ] && echo ", chained to $CN"))$([ -n "$SKIP" ] && echo "; some parts were skipped, see oppo-dv-mkv-result.txt")."
 echo "After the restart it is active at every boot; its log is $D/dvmkv.log on the player."
-HEAD="INSTALLED. Remove the USB stick and unplug the player's power cable for 10 seconds (the POWER button is not enough)."
-bigwarn "oppo-dv-mkv $VERSION installed"
-result
+HEAD2="INSTALLED. Remove the USB stick and unplug the player's power cable for 10 seconds (the POWER button is not enough)."
+HEAD="INSTALLED. The player restarts by itself; then it is active (AutoScript.TSS on the stick was renamed to AutoScript.TSS.done, so it does not install again: to install again, copy the zip to the stick again)."
+if restart "oppo-dv-mkv $VERSION installed" installed; then result
+else HEAD=$HEAD2; echo "$HEAD2"; bigwarn "oppo-dv-mkv $VERSION installed"; result; fi
