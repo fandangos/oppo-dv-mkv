@@ -393,11 +393,34 @@ if [ -n "$DV" ]; then   # MP4 audio/subtitle language list: oppo-dv-mkv-language
   elif [ -f $D/languages.txt ]; then echo "  $D/languages.txt kept (no oppo-dv-mkv-languages.txt on the stick)"; fi
 fi
 # options: video options (vidopt.sh), DV MKV / L5, DLNA disc images, the boot message and the Setup page (dvmkv.sh),
-# read at every boot; Setup > Extras changes the installed copy
-OS=${S%/*}/oppo-dv-mkv-options.txt
-if [ -f $OS ]; then put $OS $D/options.txt || fail "writing $D/options.txt"
-  v(){ x=$(tr -d '\r' < $OS | grep -v '^[[:space:]]*#' | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z); echo ${x:-${2:-stock}}; }
-  echo "  options: dv_mkv $(v dv_mkv on), dv_l5 $(v dv_l5 on), forced_subs $(v forced_subs off), native_25p $(v native_25p), menu_refresh $(v menu_refresh), default_language $(v default_language), dlna_iso $(v dlna_iso on), hdr10plus $(v hdr10plus on), dynamic_hdr $(v dynamic_hdr dv), audio_edid_override $(v audio_edid_override off), smb23 $(v smb23 on), boot_message $(v boot_message on), setup_extras $(v setup_extras on)"
+# read at every boot; Setup > Extras changes the installed copy.
+# Keep the player's settings: a line of the stick file that still has the release's value (options.default, the same
+# file as shipped) gets the installed value; a line the user changed on the stick wins. New options come with the
+# stick file; installed lines the stick file does not have are kept at the end.
+OS=${S%/*}/oppo-dv-mkv-options.txt; OD=$S/oppo-dv-mkv/options.default
+if [ -f $OS ]; then
+  if [ -f $D/options.txt ] && [ -f $OD ]; then
+    OPN=$D/options.txt.new; OPR=$D/options.txt.rep; rm -f $OPN $OPR
+    awk -v F=$OD -v I=$D/options.txt -v R=$OPR '
+      function key(s) { if (!match(s, /^[ \t]*[A-Za-z0-9_]+[ \t]*=/)) return ""; s = substr(s, 1, RLENGTH - 1); gsub(/[ \t]/, "", s); return s }
+      function val(s) { sub(/^[ \t]*[A-Za-z0-9_]+[ \t]*=[ \t]*/, "", s); match(s, /^[A-Za-z0-9_-]*/); return tolower(substr(s, 1, RLENGTH)) }
+      BEGIN { while ((getline l < F) > 0) { sub(/\r$/, "", l); if (l !~ /^[ \t]*#/ && (k = key(l)) != "") d[k] = val(l) }
+              while ((getline l < I) > 0) { sub(/\r$/, "", l); if (l !~ /^[ \t]*#/ && (k = key(l)) != "") { i[k] = val(l); il[k] = l } } }
+      { sub(/\r$/, ""); k = ($0 ~ /^[ \t]*#/) ? "" : key($0)
+        if (k == "") { print; next }
+        seen[k] = 1
+        if ((k in d) && (k in i) && val($0) == d[k] && i[k] != d[k]) { print k " = " i[k]; print "kept " k " " i[k] > R; next }
+        if ((k in i) && val($0) != i[k]) print "changed " k " " val($0) > R
+        print }
+      END { for (k in il) if (!(k in seen)) { print il[k]; print "kept " k " " i[k] > R } }' $OS > $OPN \
+      && [ -s $OPN ] && put $OPN $D/options.txt || { rm -f $OPN $OPR; fail "writing $D/options.txt"; }
+    rm -f $OPN
+    OPK=$(awk '$1 == "kept" {printf "%s%s %s", n++ ? ", " : "", $2, $3}' $OPR 2>/dev/null)
+    OPC=$(awk '$1 == "changed" {printf "%s%s %s", n++ ? ", " : "", $2, $3}' $OPR 2>/dev/null); rm -f $OPR
+    [ -n "$OPK$OPC" ] && echo "  options: ${OPK:+kept from the player: $OPK}${OPK:+${OPC:+; }}${OPC:+changed by the stick file: $OPC}"
+  else put $OS $D/options.txt || fail "writing $D/options.txt"; fi
+  v(){ x=$(tr -d '\r' < $D/options.txt | grep -v '^[[:space:]]*#' | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z); echo ${x:-${2:-stock}}; }
+  echo "  options: dv_mkv $(v dv_mkv on), dv_l5 $(v dv_l5 on), forced_subs $(v forced_subs off), native_25p $(v native_25p), menu_refresh $(v menu_refresh), default_language $(v default_language), dlna_iso $(v dlna_iso on), hdr10plus $(v hdr10plus on), dynamic_hdr $(v dynamic_hdr dv), audio_edid_override $(v audio_edid_override off), smb23 $(v smb23 on), boot_message $(v boot_message on), setup_extras $(v setup_extras on), uop_free $(v uop_free off), bd_region $(v bd_region off), ext_subs $(v ext_subs on)"
 elif [ -f $D/options.txt ]; then echo "  $D/options.txt kept (no oppo-dv-mkv-options.txt on the stick)"; fi
 [ -z "$MENU" ] && [ -e $D/fpage.sh ] && rm -f $D/fpage.sh && echo "  factory menu shortcut not installed now: older copy removed"
 if [ -n "$SUBS" ]; then
