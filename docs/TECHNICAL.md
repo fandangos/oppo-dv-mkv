@@ -1563,6 +1563,16 @@ list of cues at `+0x4e0` (records of 0x114 bytes: start ms, end ms, 256 bytes of
   through `c_mem_alloc`, and starts the parse thread) and the info banner (`0x8f4806` name, `0x8f4b90` total). Each
   place is checked against its original 8 bytes; `extsub.sh off` puts them back. The phone app's list
   (`bd_request_get_subtt_menu_list`, `0xaadd54`) still counts one file.
+- **Title change (next version):** the player's "pb_reset" (`0x93fda0`) runs when a title or episode ends (BD message
+  0x23 with no video stream, `0xaf835c`), on a disc subtitle stream message (0x27, `0xaf8756`), when a disc menu is
+  shown (0x40, `0xaf87c2`), on DVD's two equivalents (`0x8b8a10`, `0x8b8aa4`), and on stop / media start / unmount.
+  While the file subtitle is shown it hides it and frees `+0x4d4` (`FUN_0093f628`); only the next disc open set it
+  again, so after an episode or the Top Menu every file was gone from the lists until the image was stopped and started
+  again. A 10th jump replaces `FUN_0093f628` with `es_reset` (stub `t9`, which passes pb_reset's return address from
+  `[sp, #12]`): for the in-playback resets listed above, while the image is mounted (byte `0x1c05a04`), the path is
+  kept; every other caller frees it as before. The subtitle is still switched off (as stock does); choosing a file
+  again works at once. A stop also passes through the end-of-title message, so the path now stays after a stop with
+  the subtitle on, which is what the player already did after a stop with it off (the next image open replaces it).
 
 ## Part 14: discs unload liblp.so and the splitter module (`rowstub.S`, `dvmkv.sh relp`, v2.4.1)
 
