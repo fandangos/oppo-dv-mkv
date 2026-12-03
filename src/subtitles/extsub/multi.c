@@ -8,6 +8,10 @@
 // thread on that path. Here: es_setpath replaces FUN_0093f464 (finds all matching files, the first one goes to
 // +0x4d4 exactly as before) and the stubs in multi.S make the lists add N entries instead of one, name them, and
 // point +0x4d4 at the chosen file before the parse thread starts. Loaded at 0x1b90000 (a RWX region extsub.sh maps).
+// Title change: the player's "pb_reset" (FUN_0093fda0) freed +0x4d4 (FUN_0093f628) on every in-playback reset too
+// (end of a title / episode, a disc subtitle stream message, a disc menu), and only the next disc open set it again:
+// the files were gone from the lists until the image was stopped and started again. es_reset (stub t9) replaces
+// FUN_0093f628 and keeps the files for those resets while the image is mounted; stop / start / unmount free as before.
 typedef unsigned u32; typedef unsigned short u16; typedef unsigned char u8;
 
 #define MAXF 10                     // files kept (bare name first, then by name)
@@ -32,22 +36,23 @@ typedef unsigned u32; typedef unsigned short u16; typedef unsigned char u8;
 #define p_closedir ((int (*)(void *))0x30aa8)
 #define pb_clear_ext ((void (*)(void))0x93f105)          // FUN_0093f104: hides the file subtitle, "active" byte 0
 #define ACTIVE (*(volatile u8 *)0x1970137)
+#define ISO_MOUNTED (*(volatile u8 *)0x1c05a04)   // set by the disc image / Blu-ray folder open paths, 0 after unmount
 
 struct file { char name[NAMEMAX]; u8 type, bare; u16 lang; char extra[34]; u16 label[64]; };
 struct st {
     u32 magic, version;
     void (*setpath)(const char *);
-    u32 stub[8];                    // multi.S stubs t1..t8 (Thumb addresses) for extsub.sh
+    u32 stub[9];                    // multi.S stubs t1..t9 (Thumb addresses) for extsub.sh
     volatile u32 n, k;              // files of the current disc, the one at +0x4d4
     char *volatile ptr;             // what we put at +0x4d4 (another value there: the player's own single entry)
-    volatile u32 calls, scans, switches, names;
+    volatile u32 calls, scans, switches, names, kept, freed;
     char dir[PATHMAX];              // folder of the disc, with '/'
     struct file f[MAXF];
 };
-extern void t1(void), t2(void), t3(void), t4(void), t5(void), t6(void), t7(void), t8(void);
+extern void t1(void), t2(void), t3(void), t4(void), t5(void), t6(void), t7(void), t8(void), t9(void);
 void es_setpath(const char *iso);
-__attribute__((section(".hdr"), used)) struct st es = { 0x534d5845, 1, es_setpath,
-    { (u32)t1, (u32)t2, (u32)t3, (u32)t4, (u32)t5, (u32)t6, (u32)t7, (u32)t8 } };
+__attribute__((section(".hdr"), used)) struct st es = { 0x534d5845, 2, es_setpath,
+    { (u32)t1, (u32)t2, (u32)t3, (u32)t4, (u32)t5, (u32)t6, (u32)t7, (u32)t8, (u32)t9 } };
 
 void *memcpy(void *d, const void *s, u32 n) { u8 *a = d; const u8 *b = s; while (n--) *a++ = *b++; return d; }
 void *memset(void *d, int c, u32 n) { u8 *a = d; while (n--) *a++ = c; return d; }
@@ -209,6 +214,21 @@ void es_setpath(const char *iso)
     es.k = 0; es.n = n; es.ptr = p;
     ES_TYPE = es.f[0].type;
     ES_PATH = p;
+}
+
+// FUN_0093f628 replaced (stub t9; only caller pb_reset 0x93fdac, after the file subtitle was hidden). ret = pb_reset's
+// return address. Kept for the in-playback resets (Thumb bl return addresses): BD end of title (msg 0x23, 0xaf835c),
+// BD subtitle stream message (0x27, 0xaf8756), BD menu shown (0x40, 0xaf87c2), DVD subtitle stream / menu
+// (0x8b8a10, 0x8b8aa4). Everything else (stop, media start, unmount, USB removal) frees as the player did.
+void es_reset(u32 ret)
+{
+    char *p = ES_PATH;
+    if (p && ISO_MOUNTED && (ret == 0xaf8361 || ret == 0xaf875b || ret == 0xaf87c7 || ret == 0x8b8a15 || ret == 0x8b8aa9)) {
+        es.kept++;
+        return;
+    }
+    if (p) { ES_PATH = 0; c_mem_free(p); es.freed++; }
+    if (p == es.ptr) { es.n = 0; es.k = 0; es.ptr = 0; }
 }
 
 // stubs (multi.S). D = the disc's own subtitle streams, N = files, K = file at +0x4d4. Lists: 0 Off, 1..D disc,

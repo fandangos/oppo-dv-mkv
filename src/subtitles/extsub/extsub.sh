@@ -8,17 +8,18 @@
 #    "\n" endings as well as for "\r\n"); the branch at 0x940148 (bne -> b) now replaces it only when it is the '\r'.
 # 2. several files: Title.srt, Title.en.srt, Title.pt-BR.srt, Title.eng.forced.ass ... each its own subtitle menu
 #    entry named by its language. extmulti.bin goes to a 64 KiB RWX region at 0x1b90000 that the Extras page's loader
-#    stub (xtmenu.sh, 0x1c07b00) maps; 9 places of the player's code jump there (8-byte "ldr.w pc, [pc, #k]" + address).
+#    stub (xtmenu.sh, 0x1c07b00) maps; 10 places of the player's code jump there (8-byte "ldr.w pc, [pc, #k]" + address).
+#    The 10th (0x93f628, the player's free of the file path) keeps the files listed after a title change.
 # Every place is checked against the original bytes first; "off" puts them back.
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 case "$0" in */*) D=${0%/*} ;; *) D=. ;; esac
 CMD=$1; PROC=${OPPODV_PROC:-/proc}; BLOB=${OPPODV_ESBIN:-$D/extsub.bin}; MBIN=${OPPODV_EMBIN:-$D/extmulti.bin}
 LF=$((0x940148)); A=$((0x93fc58)); FP="0x937c58:142:21918ea16da00b5660d680f554b75234"
 XL=$((0x1c07b00)); GOT=$((0x11d9224)); XM=$((0x1b90000)); XMLEN=$((0x10000))
-# place:original 8 bytes:index of the target in extmulti's header (0 = es_setpath at +8, 1..8 = stubs t1..t8 at +12)
+# place:original 8 bytes:index of the target in extmulti's header (0 = es_setpath at +8, 1..9 = stubs t1..t9 at +12)
 SITES="93f464:f8b50446002800f0:0 a93c58:0133049302b10593:1 a94772:069e0123ab70eb78:2 a93748:a3780bb10137bfb2:3
 a93768:b7420ad14bb18a4b:4 a942ac:bdf82630013b0a93:5 a94344:013a904583f804a0:6 8f4806:9c4b1a7802f54252:7
-8f4b90:33880133338003e0:8"
+8f4b90:33880133338003e0:8 93f628:10b5054cd4f8d404:9"
 log(){ echo "$*"; }
 pid(){ ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}'; }
 P=${OPPODV_PID:-$(pid)}
@@ -59,7 +60,8 @@ call(){ wr32 $((XL + 12)) $1; wr32 $((XL + 16)) ${2:-0}; wr32 $((XL + 20)) ${3:-
 multi_on(){
   set -- $(sites); [ $3 = 0 ] || { log "several files: $3 places changed by something else: not touching them"; return 1; }
   [ $2 = 0 ] && { log "several files: on"; return 0; }
-  if loaded; then dd if=$MBIN of=$M bs=1 seek=$XM conv=notrunc 2>/dev/null   # all places stock: nothing runs it, update
+  if loaded; then [ $1 = 0 ] || multi_off >/dev/null          # an older build partly on: all places stock first
+    dd if=$MBIN of=$M bs=1 seek=$XM conv=notrunc 2>/dev/null   # all places stock: nothing runs it, update
   else
     [ "$(rdh $XL 4)" = 58544c44 ] || { log "several files: needs the Setup Extras page (setup_extras = on)"; return 0; }
     ORIG=$(rd32 $((XL + 8))); HOOK=$(rd32 $((XL + 40))); MM=$(rd32 $((XL + 44)))
@@ -75,12 +77,12 @@ multi_on(){
   fi
   for s in $SITES; do a=${s%%:*}; r=${s#*:}; o=${r%%:*}; t=${r#*:}
     [ "$(rdh $((0x$a)) 8)" = "$o" ] && wr8 $((0x$a)) $(jump $a $t); done
-  set -- $(sites); [ $1 = 9 ] && log "several files: on" || { log "several files: only $1 of 9 places"; return 1; }; }
+  set -- $(sites); [ $1 = 10 ] && log "several files: on" || { log "several files: only $1 of 10 places"; return 1; }; }
 multi_off(){ for s in $SITES; do a=${s%%:*}; r=${s#*:}; o=${r%%:*}; t=${r#*:}
-    loaded && [ "$(rdh $((0x$a)) 8)" = "$(jump $a $t)" ] && wr8 $((0x$a)) $o; done; set -- $(sites); log "several files: $2 of 9 places stock"; }
+    loaded && [ "$(rdh $((0x$a)) 8)" = "$(jump $a $t)" ] && wr8 $((0x$a)) $o; done; set -- $(sites); log "several files: $2 of 10 places stock"; }
 lfst(){ c=$(rdh $LF 2); if [ "$c" = 08e0 ]; then echo ours; elif [ "$c" = 08d1 ]; then echo stock; else echo other; fi; }
-mst(){ set -- $(sites); loaded || { echo "several files: not loaded ($2 of 9 places stock)"; return; }
-  echo "several files: $1 of 9 places ours, $2 stock, $3 other; files $(rd32 $((XM + 44))) current $(rd32 $((XM + 48))) setpath $(rd32 $((XM + 56))) scans $(rd32 $((XM + 60))) switches $(rd32 $((XM + 64))) names $(rd32 $((XM + 68)))"; }
+mst(){ set -- $(sites); loaded || { echo "several files: not loaded ($2 of 10 places stock)"; return; }
+  echo "several files: $1 of 10 places ours, $2 stock, $3 other; files $(rd32 $((XM + 48))) current $(rd32 $((XM + 52))) setpath $(rd32 $((XM + 60))) scans $(rd32 $((XM + 64))) switches $(rd32 $((XM + 68))) names $(rd32 $((XM + 72))) kept $(rd32 $((XM + 76))) freed $(rd32 $((XM + 80)))"; }
 case "$CMD" in
 check) fp $FP || { log "the running player program (md5 $(md5sum $X | cut -d' ' -f1)) is not supported"; exit 1; }
        [ "$(xrdh $LF 2)" = 08d1 ] || { log "the running player program is not supported (LF)"; exit 1; }

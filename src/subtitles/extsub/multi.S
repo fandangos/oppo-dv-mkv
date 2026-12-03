@@ -101,4 +101,11 @@ t8: bl es_n
     add r3, r0
     strh r3, [r6]
     back 0x8f4ba0
+
+@ FUN_0093f628 (frees +0x4d4), whole function: reached from its first instruction, lr = pb_reset's 0x93fdb1. pb_reset
+@ pushed {r3, r4, r5, lr}, so [sp, #12] is pb_reset's own return address (who reset). es_reset returns with bx lr.
+    .global t9
+    .thumb_func
+t9: ldr r0, [sp, #12]
+    b es_reset
     .ltorg
