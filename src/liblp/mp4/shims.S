@@ -366,7 +366,7 @@ k_aelm:                        @ vMsgAElmStrmCallback 0x4e7fb4 "bl mrMapPBACodeM
     ldr r0, [sp]
     ldr r1, [sp, #4]
     ldr r2, [sp, #8]
-    bl mkv_aelm                @ (wrapper, &code, type, base)
+    bl mp4_aelm                @ (wrapper, &code, type, base): mkv_aelm, then MP4 Atmos (mp4.c)
     mov r0, r4
     pop {r1, r2, r3, r4, r5, lr}   @ (r0..r2 slots -> scratch r1..r3)
     bx lr
@@ -538,3 +538,43 @@ k_mkvbuf:                      @ mrMkvReadDataFromBuffer 0x3b3b34 "bl u4GetParse
     movhs r1, #0x4000
 1:  mov r0, r1
     bx lr
+
+@ Dolby Atmos in MP4 Dolby Digital Plus (mp4_ec3 / mp4_aud / mp4_fgt in mp4.c), in vMPCTestOperation6.
+    .section .mp4atm,"ax"
+    .arm
+m_ec3:                         @ vMP4STSDHandle 0x42fce4 "mov r3, #15" after an 'ec-3' entry's type is stored (b; the
+    push {r0-r3, r12, lr}      @ flags are not live): r4 = parser, [sp, #0x50] = u64 stsd position + 4
+    GETBASE
+    mov r0, r4
+    ldrd r2, r3, [sp, #(24 + 0x50)]
+    bl mp4_ec3                 @ (parser, base, position)
+    pop {r0-r3, r12, lr}
+    mov r3, #15
+    b ec3_ret
+
+m_aud:                         @ mrUpdateAudDecType 0x3e95c4 "str r5, [sp, #0x14]" (b): r4 = proxy, r7 = audio index,
+    push {r0-r3, r12, lr}      @ r5 = PB code; r0-r3 are the next call's arguments, r5 stays as it is
+    GETBASE
+    mov r3, r1
+    mov r0, r4
+    mov r1, r7
+    mov r2, r5
+    bl mp4_aud                 @ (proxy, index, code, base) -> code (8 for Atmos)
+    str r0, [sp, #(24 + 0x14)] @ the code of message 0x43
+    pop {r0-r3, r12, lr}
+    b aud_ret
+
+.macro FORGET4 orig
+    push {r0-r3, r12, lr}
+    GETBASE
+    bl mp4_fgt                 @ (proxy, base)
+    pop {r0-r3, r12, lr}
+    b \orig
+.endm
+m4_dtor:                       @ CLpMp4MediaManagerProxy::~CLpMp4MediaManagerProxy (vtable D1 slot, GOT): r0 = proxy
+    FORGET4 orig_mp4dtor
+m4_stop:                       @ CLpMp4MediaManagerProxy::mrStop (vtable)
+    FORGET4 orig_mp4stop
+m4_uninit:                     @ CLpMp4MediaManagerProxy::mrUnInit (vtable)
+    FORGET4 orig_mp4uninit
+    .ltorg

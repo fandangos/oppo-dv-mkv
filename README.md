@@ -170,7 +170,7 @@ MKV fix, and every place is checked before it is written.
 | *️⃣ | **No italics** in ASS and MP4 text subtitles; a `\|` starts a new line | MKV ASS, MP4 `tx3g`; all MKV/MP4 text | ✅ italics; `\|` is a character | v2.2.0 | [fix 28](#28-text-subtitles-encodings-tags-and-line-handling-v220) |
 | 🔊 | **Audio tracks after the 10th never available**; the file's last audio track took the place of the 10th | MKV with more than 10 audio tracks | ✅ the [language list](#language-list) chooses the 10; without a list the first 10 | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
 | 🏷️ | **Dolby TrueHD listed as "MLP"** in the audio menu | MKV with TrueHD (also Atmos) | ✅ "Dolby TrueHD" | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
-| 🔊 | **Dolby Atmos never named** (the firmware has no Atmos text at all) | MKV with TrueHD Atmos | ✅ "Dolby TrueHD Atmos" / "Dolby DD+ Atmos" in the info bar, the audio menu and the IP control answer (DD+ from v2.3.0) | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
+| 🔊 | **Dolby Atmos never named** (the firmware has no Atmos text at all) | MKV with TrueHD or DD+ Atmos, MP4 with DD+ Atmos | ✅ "Dolby TrueHD Atmos" / "Dolby DD+ Atmos" in the info bar, the audio menu and the IP control answer (MKV DD+ from v2.3.0, MP4 DD+ from the next release) | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
 | 🏷️ | **Audio tracks without a language** in the audio menu (mkvmerge leaves it out for English, MKV's default) | MKV | ✅ "English" | v2.3.0 | [changelog](#changelog) |
 | 🏷️ | **Subtitle menu shows only the language** | MKV | ✅ format (SRT, ASS, VTT, PGS, VobSub) and "Forced" too | v2.3.0 | [changelog](#changelog) |
 | 💬 | **Italic text without outline** and with jagged edges | embedded text subtitles | ✅ like the rest of the text | v2.3.0 | [changelog](#changelog) |
@@ -1520,6 +1520,11 @@ that code's names in the player program (info bar, audio menu, front display, IP
 Atmos". Supported on the player programs of v65 (RU, EU, AU, CN, TW, JP, US), the RU
 and USA jailbreaks, jb_overlay V3 and the Cambridge CXUHD 66; tested on RU, the others are located by their code and checked
 before anything is written. Elsewhere Atmos tracks keep the name "Dolby TrueHD".
+
+**MP4 with Dolby Digital Plus Atmos.** An MP4's DD+ track is Atmos when its `dec3` box carries the extension flag
+for Atmos (JOC); a track whose `dec3` lacks it keeps the name "Dolby Digital Plus". Such a track gets the same
+code and is named "Dolby DD+ Atmos" in the info bar, the audio menu, the long-press Info panel and the IP control answer.
+Same player programs as above.
 
 **TrueHD Atmos and DD+ Atmos in one file.** That code has one name per file, so up to v2.4.1 both kinds were named
 "Dolby Atmos". Now the DD+ Atmos tracks of such a file get the code of HDCD (CDs only, same decoder setup) and are named

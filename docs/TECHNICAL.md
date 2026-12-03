@@ -82,6 +82,8 @@ written.
 | MP4 state | `0x757e80` | 0xe8 | bss slack: parser pointer, languages by track_ID, tx3g mask, language list, skip bitmap, counters |
 | MKV language list blob (Part 1f) | `0x53e410` | 0x898 | over `vMPCTestSendSetFileInf2Pipe` (self-test code) |
 | MKV language list state | `0x757d00` | 0x40 | bss slack (Part 1f) |
+| MP4 Dolby Digital Plus Atmos blob (Part 1f), `mp4_lang` | `0x5410bc` | 1046 of 0x724 | over `vMPCTestOperation6` (MPC self-test; callers: the self-tests `vMPCMpgFilePbTest`, `vMPCAviFilePbTest`, `vMPCTsFilePbTest`) |
+| MP4 Atmos state (`struct jc`) | `0x757e60` | 0x10 | bss slack between the short Atmos name (0x757e50, 16) and the MP4 state |
 
 Blob code addresses its own tables as `base + link address` (a plain table read would hit the player program).
 
@@ -391,6 +393,26 @@ gone or after `dvhook.sh off`. The 6 places per program follow the SDDS ones in 
 pointer to a "HDCD" string after each SDDS pointer; the panel's slot 0xe = slot 8 + 0x18). `dvhook.sh on` arms code
 0xe only with `.text1` mapped, the block zero or ours, every place stock or ours and string 743 "HDCD" in all 12
 languages; else it says "one name for both kinds" and both stay "Dolby Atmos" (stock programs without `.text1`).
+
+**MP4: Dolby Digital Plus Atmos.** The MP4 parser (`vMP4STSDHandle`) stores MPC audio type 0x15 for an `ec-3` sample
+entry and never reads its `dec3`; the proxy turns the type into PB code 0x14 ("Dolby Digital Plus") through its table
+0x635d20. The `dec3` (EC3SpecificBox, ETSI TS 102 366 F.6) ends, after the substream entries (3 bytes each, 4 with
+dependent substreams), with an optional byte whose bit 0 is `flag_ec3_extension_type_a` (JOC) and the complexity index:
+Atmos tracks of the test files have it (`01 10`), plain 5.1 has neither byte; no byte = not Atmos (no syncframe check).
+Code: section `.mp4atm` of the MP4 ELF (`mp4j.bin`, in `vMPCTestOperation6` 0x5410bc, 0x724 bytes; `mp4_lang` moved there
+too, the main blob was full), state `struct jc` at 0x757e60 (parser, moov count, playing proxy, bit per audio index,
+counters; `dvhook.sh atmos` prints it and code 8's names).
+
+| Site | Was | Now |
+|---|---|---|
+| 0x42fce4 `mov r3, #15` (`vMP4STSDHandle`, after `ec-3` stored type 0x15; r4 parser, `[sp,#0x50]` u64 stsd position + 4) | next state | `b m_ec3` → `mp4_ec3`: the first entry (stsd + 16; sound description 0x24 bytes, QuickTime v1 +16, v2 +36), its `dec3` child read with `mrAsyncTxData2Buf` (the pre-scan's `child`, at most 12 reads); JOC → bit (audio index = count - 1, < 8) and `atmos_names(2)` ("Dolby DD+ Atmos" / "DD+ Atmos"). The bits hold for the parser and moov count (`struct st` hits[0]) they were found with |
+| 0x3e95c4 `str r5, [sp, #0x14]` (`CLpMp4MediaManagerProxy::mrUpdateAudDecType`: code of message 0x43 for the track playing; r4 proxy, r7 index) | 0x14 | `b m_aud` → `mp4_aud`: 8 for an Atmos track (only with `fn_sub`, as `mkv_thd`); notes the proxy and whether its track is Atmos. r5 stays 0x14 (the DD+-only message 0xb4 before it is unchanged) |
+| `mp4_lang` (menu rows, message 0x43 per track) | 0x14 | the same `mp4_ddp` |
+| `k_aelm` (0x4e7fb4, long-press Info panel) | `mkv_aelm` | `mp4_aelm`: `mkv_aelm`, then decoder codes 6, 7, 0x14, 0x18 → 8 while the noted MP4 proxy plays an Atmos track on this wrapper (+0x80) |
+| MP4 proxy vtable `mrStop` 0x6de790, `mrUnInit` 0x6de774, destructor 0x6de768 + GOT 0x6eba1c | | `m4_stop`, `m4_uninit`, `m4_dtor` → `mp4_fgt`: forget the noted proxy |
+
+An MP4 has no TrueHD (the parser knows no `mlpa`), so code 0xe is never needed. Like MKV, parsing another file with
+DD+ Atmos or TrueHD Atmos while one plays would rename code 8 for both (not expected during playback; not tested).
 
 **IP control audio names (QAT).** The answer's codec comes from the program's short name function (RU 0xa72b64; switch
 on code - 2 at 0xa72d24, table 0xa72d28): it has no case for 6 / 7 (Dolby Digital Plus as MKV and discs code it; MP4's

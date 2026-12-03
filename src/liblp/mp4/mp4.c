@@ -21,6 +21,7 @@ typedef unsigned char u8; typedef unsigned short u16; typedef unsigned int u32; 
 #define CAVE5 __attribute__((section(".text.cave5"), noinline))   /* progressive/interlaced: in vMPCTestDvdRwdThr (link.ld) */
 #define CAVE6 __attribute__((section(".subtext"), noinline))   /* text subtitles: in vMPCMpgFilePbTest (link.ld) */
 #define CAVE7 __attribute__((section(".subtx3g"), noinline))   /* MP4 tx3g styles: in vMPCTestPauseWithAThr (link.ld) */
+#define CAVE11 __attribute__((section(".mp4atm"), noinline))   /* MP4 Dolby Digital Plus Atmos: in vMPCTestOperation6 (link.ld) */
 #include "iso639.h"
 
 #define ST_VA       0x757e80u   /* RW bss slack after dvhook's state (0x757e00..0x757e4c) */
@@ -592,9 +593,10 @@ static void send_lang(void *obj, volatile struct st *s, u32 type, u32 idx, u8 *r
     s->hits[5]++;
 }
 
+static CAVE11 u32 mp4_ddp(u8 *p, u32 i, u32 code, u32 base);
 /* After the proxy's vSetExtSubLanguage (it sends empty languages for the file's own subtitles):
- * send the audio and internal subtitle languages, the way the MKV proxy does. */
-void mp4_lang(u8 *x, u32 base) {
+ * send the audio and internal subtitle languages, the way the MKV proxy does. (In vMPCTestOperation6: .text is full.) */
+CAVE11 void mp4_lang(u8 *x, u32 base) {
     volatile struct st *s = ST(base);
     u8 *p = *(u8 **)(x + X_PARSER);
     void *obj = **(void ***)(x + X_MSG);
@@ -604,11 +606,12 @@ void mp4_lang(u8 *x, u32 base) {
     for (u32 i = 0; i < na && i < 9; i++) send_lang(obj, s, 1, i + 1, p + P_AUDREC + i * REC_SIZE, base);
     /* each audio track's codec (message 0x43), as the MKV proxy sends it: the MP4 proxy sends it only for the track
      * playing (mrUpdateAudDecType), so the audio menu named no other track. Same mapping: the parser's MPC audio type
-     * (+0x29c0) through its table (0x635d20); type 8 (codec set from the stream) and "unknown" (1) are left out. */
+     * (+0x29c0) through its table (0x635d20); type 8 (codec set from the stream) and "unknown" (1) are left out.
+     * Dolby Digital Plus with Atmos: code 8 (mp4_ddp). */
     for (u32 i = 0; i < na && i < 9; i++) {
         u32 t = *(u32 *)(p + 0x29c0 + i * 4), m[3];
         if (t > 0x35 || t == 8 || (m[2] = *(u8 *)(base + 0x635d20 + t)) < 2) continue;
-        m[0] = 1; m[1] = i + 1;
+        m[0] = 1; m[1] = i + 1; m[2] = mp4_ddp(p, i, m[2], base);
         (*(send_t *)(*(u32 *)obj + 0x14))(obj, 0x43, m);
     }
     for (u32 i = 0; i < ns && i < SLOTS; i++) send_lang(obj, s, 5, i + 1, p + P_SPREC + i * REC_SIZE, base);
@@ -1370,4 +1373,72 @@ CAVE6 void sub_row(u32 row, u16 *w, u32 base, u32 site) {
         w[n] = 0;
         return;
     }
+}
+
+/* ---- Dolby Atmos in MP4 Dolby Digital Plus ('ec-3') tracks ----
+ * The MP4 parser stores MPC audio type 0x15 for an 'ec-3' sample entry and never looks at its 'dec3' box; the proxy
+ * maps the type to PB code 0x14 ("Dolby Digital Plus", table 0x635d20) in mrUpdateAudDecType (the track playing) and
+ * mp4_lang does the same for the menu rows. A track is Atmos when its dec3 (ETSI TS 102 366 F.6, EC3SpecificBox) ends
+ * with the byte holding flag_ec3_extension_type_a (JOC) set; without that byte it is not. Such a track gets code 8, as
+ * MKV Atmos tracks do (mkv_thd), named "Dolby DD+ Atmos" by atmos_names. An MP4 has no TrueHD: code 0xe is not needed.
+ * Per file: jc.parser / jc.gen (struct st hits[0], counted by mp4_moov) tell whether jc.mask still belongs to the
+ * parser's file. jc.proxy / jc.cur: the MP4 proxy playing and whether its track is Atmos (long-press Info panel). */
+#define JC_VA 0x757e60u   /* RW bss slack between atmos_names' short name (0x757e50, 16) and struct st (0x757e80) */
+struct jc {
+    u32 parser, gen; /* parser and moov count of the file mask is for */
+    u32 proxy;       /* MP4 proxy that set the playing track's code (mp4_aud); 0 after its mrStop / mrUnInit / ~ */
+    u8 mask;         /* bit per audio index (0..7): Dolby Digital Plus with Atmos */
+    u8 cur;          /* the proxy's playing track has code 8 */
+    u8 nec3, njoc;   /* 'ec-3' entries seen, Atmos found (wrap) */
+};
+_Static_assert(sizeof(struct jc) == 16, "struct jc: 16 bytes at 0x757e60 (mkinstall.py JC)");
+#define JC(base) ((volatile struct jc *)((base) + JC_VA))
+
+/* dec3 payload (n >= 2 bytes): 1 = the extension byte is there and has flag_ec3_extension_type_a (JOC) set */
+static CAVE11 u32 dec3_joc(const u8 *d, u32 n) {
+    u32 o = 2;   /* data_rate(13) num_ind_sub(3), then per independent substream 3 bytes, 4 with dependent ones */
+    for (u32 k = (d[1] & 7) + 1; k; k--) { if (o + 3 > n) return 0; o += d[o + 2] >> 1 & 15 ? 4 : 3; }
+    return o < n && d[o] & 1;
+}
+/* vMP4STSDHandle, an 'ec-3' audio sample entry (m_ec3; the type is stored already). pos = the stsd box's position + 4
+ * (the handler's argument). The entry is the stsd's first: box + 16; its child boxes follow the 0x24-byte sound
+ * description (QuickTime version 1: +16, version 2: +36). The dec3 is read from the file as the pre-scan does. */
+CAVE11 void mp4_ec3(u8 *p, u32 base, u64 pos) {
+    volatile struct jc *j = JC(base);
+    u32 g = ST(base)->hits[0], i = (u32)p[P_NAUD] - 1, v, hl, n;
+    if (j->parser != (u32)p || j->gen != g) { j->parser = (u32)p; j->gen = g; j->mask = 0; }
+    if (i >= SLOTS) return;
+    j->mask &= ~(1u << i); j->nec3++;
+    struct scan c; c.p = p; c.base = base; c.reads = MAXREADS - 12;   /* rd()'s budget: 12 reads here */
+    u8 b[0x24]; u64 e = pos + 12, a, ce;
+    if (rd(&c, e, b, 0x24) || be32(b + 4) != FCC('e','c','-','3') || (v = b[16] << 8 | b[17]) > 2) return;
+    if (!(hl = child(&c, e + 0x24 + (v == 1 ? 16 : v == 2 ? 36 : 0), e + be32(b), FCC('d','e','c','3'), &a, &ce))) return;
+    n = ce - a - hl > sizeof b ? sizeof b : (u32)(ce - a - hl);   /* 36 = 8 substreams with dependent ones + 2 */
+    if (n < 2 || rd(&c, a + hl, b, n) || !dec3_joc(b, n)) return;
+    j->mask |= 1u << i; j->njoc++;
+    atmos_names(2, base);   /* "Dolby DD+ Atmos" / "DD+ Atmos" */
+}
+/* PB code of audio index i of parser p: 0x14 -> 8 for an Atmos track of the file parsed last. fn_sub 0: not our
+ * player program (dvhook.sh did not point code 8's names at ours; it is "SDDS" there). */
+static CAVE11 u32 mp4_ddp(u8 *p, u32 i, u32 code, u32 base) {
+    volatile struct jc *j = JC(base);
+    return code == 0x14 && i < SLOTS && ML(base)->fn_sub && (u32)p == j->parser && j->gen == ST(base)->hits[0]
+           && j->mask >> i & 1 ? 8 : code;
+}
+/* CLpMp4MediaManagerProxy::mrUpdateAudDecType (m_aud): the code of message 0x43 for the track playing (start, switch) */
+CAVE11 u32 mp4_aud(u8 *x, u32 i, u32 code, u32 base) {
+    volatile struct jc *j = JC(base);
+    code = mp4_ddp(*(u8 **)(x + X_PARSER), i, code, base);
+    j->proxy = (u32)x; j->cur = code == 8;
+    return code;
+}
+/* MP4 proxy mrStop, mrUnInit (vtable) and ~ (vtable, GOT): forget it */
+CAVE11 void mp4_fgt(u32 x, u32 base) { volatile struct jc *j = JC(base); if (j->proxy == x) j->proxy = 0; }
+/* vMsgAElmStrmCallback (k_aelm): MKV first (mkv_aelm), then while an MP4 plays an Atmos track on this wrapper, the
+ * decoder's Dolby Digital Plus (6, 7, 0x14, 0x18) gets the same name as in the menus. */
+CAVE11 void mp4_aelm(u32 w, u32 *code, u32 dt, u32 base) {
+    volatile struct jc *j = JC(base);
+    mkv_aelm(w, code, dt, base);
+    u32 c = *code, x = j->proxy;
+    if ((c == 6 || c == 7 || c == 0x14 || c == 0x18) && x && j->cur && *(u32 *)(x + X_WRAPPER) == w) *code = 8;
 }
