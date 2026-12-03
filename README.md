@@ -352,7 +352,9 @@ install zip next to the `AutoScript` folder. The three video options are part of
 **off** (`stock`): nothing about the picture changes until you edit the file. To change one, edit the file on the USB
 stick and run the installer again (see [Install](#install)); running the installer without the file keeps what is
 installed. Since v2.1.2 most of them can also be changed on the player, in
-[Setup > Extras](#setup--extras-page-v212), which writes the installed copy of the file.
+[Setup > Extras](#setup--extras-page-v212), which writes the installed copy of the file. From the next release an
+install (also an update) keeps the options set on the player: only the lines you changed in the file on the stick
+(a value other than the one shipped) replace them; up to v2.4.3 the file on the stick replaced them all.
 
 ```
 dv_mkv = on

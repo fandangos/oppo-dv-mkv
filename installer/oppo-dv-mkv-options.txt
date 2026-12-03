@@ -1,9 +1,9 @@
 # oppo-dv-mkv: options
 #
-# Change a value, keep this file next to the AutoScript folder on the USB stick and run the installer again. Running
-# the installer without this file keeps the options already installed. "stock" (or no value) = the player's own way.
-# The same options can be changed on the player: Setup > Extras (the page writes this file on the player; a copy on
-# the stick replaces them at the next install).
+# Change a value, keep this file next to the AutoScript folder on the USB stick and run the installer again. "stock"
+# (or no value) = the player's own way. The same options can be changed on the player: Setup > Extras (the page writes
+# this file on the player). An install keeps the options set on the player; only the lines you change in this file
+# replace them. To go back to a value as shipped, set it in Setup > Extras (or uninstall first: that resets them all).
 #
 # dv_mkv = on | off
 #   Dolby Vision from MKV files (profile 5 and 8 single layer, profile 7 with BL and EL in one track). off = the
