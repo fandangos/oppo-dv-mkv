@@ -80,6 +80,7 @@ and [External subtitles for disc images](#external-subtitles-for-disc-images-v24
 - [SMB2 / SMB3 shares (v2.3.0)](#smb2--smb3-shares-v230)
 - [HDR10+ from MKV (v2.3.0)](#hdr10-from-mkv-v230)
 - [Audio EDID override (v2.3.0)](#audio-edid-override-v230)
+- [Video EDID: SDR only (v2.4.5)](#video-edid-sdr-only-v245)
 - [Auto Region and UOP Free (v2.4.0)](#auto-region-and-uop-free-v240)
 - [External subtitles for disc images (v2.4.0)](#external-subtitles-for-disc-images-v240)
 - [DLNA disc images (v2.1.0)](#dlna-disc-images-v210)
@@ -368,6 +369,7 @@ dlna_iso = on
 hdr10plus = on
 dynamic_hdr = dv
 audio_edid_override = off
+video_edid_sdr = off
 smb23 = on
 setup_extras = on
 ```
@@ -385,6 +387,7 @@ setup_extras = on
 | `hdr10plus` | `on` (shipped), `off` | HDR10+ from HEVC MKV files, when the TV reports HDR10+ and HDR Setting is Auto (v2.3.0) |
 | `dynamic_hdr` | `dv` (shipped), `hdr10plus` | MKV files with both Dolby Vision (profile 7, or 8 with an HDR10 base) and HDR10+: which one, when the TV has both; a TV with only one gets that one (v2.3.0) |
 | `audio_edid_override` | `on`, `off` (shipped) | All audio formats (7.1 PCM to 192 kHz, DD, DD+ / TrueHD Atmos, DTS, DTS-HD, DTS:X) on the main HDMI output, whatever the TV or receiver reports; all or nothing. For a receiver that passes on a stereo EDID (zone 2). A device that cannot decode them gives silence or noise. Tested with a simulated stereo EDID, not on a real zone 2 (v2.3.0) |
+| `video_edid_sdr` | `on`, `off` (shipped) | The TV on the main HDMI output is taken for an SDR-only one: HDR10, HDR10+ and Dolby Vision play in SDR (Dolby Vision tone-mapped by the player's Dolby engine), see [Video EDID: SDR only](#video-edid-sdr-only-v245) (v2.4.5) |
 | `smb23` | `on` (shipped), `off` | Network menu: servers without SMB1, see [SMB2 / SMB3 shares](#smb2--smb3-shares-v230) (v2.3.0) |
 | `setup_extras` | `on` (shipped), `off` | the Extras page in the Setup menu, see [Setup > Extras page](#setup--extras-page-v212) (v2.1.2) |
 
@@ -452,6 +455,7 @@ the current value), OK on a value saves it, left goes back.
 | Audio EDID Override | `audio_edid_override` | after the next power-on |
 | UOP Free | `uop_free` | at once |
 | Auto Region | `bd_region` | off: at once; on: after the next power-on |
+| Video EDID: SDR Only | `video_edid_sdr` | after the next power-on |
 
 A change is written to the installed options file (`/mnt/ubi_boot/oppo-dv-mkv/options.txt`) at once; comments and
 other lines in it stay. The help line at the bottom says what each row does; on the Extras row itself it shows the
@@ -542,6 +546,26 @@ reports. All or nothing. Video and HDR are not touched.
 - Only the main HDMI output; no DSD. Turning it off works from the next power-on.
 - Tested with a **simulated** stereo receiver: TrueHD Atmos went out as 2-channel PCM without it and as a bitstream with it.
   **Not tested on a real zone 2**: whether a receiver decodes what it did not ask for is up to the receiver.
+
+Details: [docs/TECHNICAL.md](docs/TECHNICAL.md), Part 11.
+
+## Video EDID: SDR only (v2.4.5)
+
+For a TV or projector whose HDR looks worse than good SDR, or a Dolby Vision TV you want to watch in SDR. **Video EDID:
+SDR Only** in Setup > Extras (or `video_edid_sdr = on`; **off as shipped**) makes the player take the device on its main HDMI
+output for one without HDR: it no longer sees HDR10 / HLG, HDR10+ and Dolby Vision in what the device reports. The player
+then does what it does for an SDR TV:
+
+- **Dolby Vision** (MKV, MP4, TS and discs, disc menus too) is tone-mapped to SDR by the player's own Dolby engine, with the
+  right colours.
+- **HDR10 and HDR10+**: MKV through the player's own HDR-to-SDR conversion; TS, MP4 and discs the same, or through the Dolby
+  engine when HDR Setting (Setup > Video) is "Dolby Vision".
+- SDR is not touched, nor is audio: it works together with the audio EDID override.
+
+A change in Setup > Extras works from the **next power-on**: the player reads what the device has only at power-on and
+when its HDMI input is plugged in or switched, and the option is set at power-on just before that first read (the
+player is never made to read it again: that leaves it without a picture). The player's own resolution and HDR menus
+show what the device seems to have, i.e. no HDR while it is on.
 
 Details: [docs/TECHNICAL.md](docs/TECHNICAL.md), Part 11.
 
@@ -2003,6 +2027,23 @@ On one player (RU), with a Hisense TV that has Dolby Vision and HDR10+, an LG C1
 
 Not tested: a real Samsung (HDR10+ only), a real zone 2, Windows SMB shares, ISO / BDMV over SMB2 / SMB3, players other than the RU one.
 
+### Video EDID: SDR only (v2.4.5)
+
+On one player (RU) through a receiver to an LG C1 (HDR10, Dolby Vision, 600 MHz). Option on, then a cold boot, no input switch.
+
+| Test | Option off | Option on |
+|---|---|---|
+| What the player sees of the TV | HDR10 + HLG, Dolby Vision, HDR10+, 600 MHz | ✅ no HDR, no Dolby Vision; 600 MHz kept |
+| Dolby Vision P8.1, P7 FEL and P5 MKV | Dolby Vision | ✅ SDR through the Dolby engine, natural colours |
+| Dolby Vision UHD disc image: menu and film | Dolby Vision | ✅ SDR through the Dolby engine, menu colours right |
+| HDR10 MKV / TS, HDR10+ MKV | HDR10 / HDR10+ | ✅ SDR (the player's conversion) |
+| SDR MKV | SDR | ✅ SDR, unchanged |
+| Audio EDID override on at the same time | | ✅ both on from boot |
+| Option set in Setup > Extras, kept in the options file, applied at the next boot; off again + input switch | | ✅ stock again |
+| Installer (update, uninstall, upgrade from older versions) | | ✅ offline suite |
+
+Not tested: other TVs and projectors, players other than the RU one (the code is the same for the US and CXUHD drivers).
+
 ### Final regression run (persistent install, fresh boot)
 
 | Test | Result |
@@ -2041,7 +2082,8 @@ program if that file exists. The installer puts there:
 /mnt/ubi_boot/oppo-dv-mkv/ftrfix.sh   kernel patch, hang at the next file after a stopped MP4 (on|off|status|check)
 /mnt/ubi_boot/oppo-dv-mkv/mp4elfix.sh kernel patch, profile 7 MP4s that stop after a second (on|off|status|check)
 /mnt/ubi_boot/oppo-dv-mkv/hdr10p.sh   kernel patch, HDR10+ lost at keyframes (on|off|status|check)
-/mnt/ubi_boot/oppo-dv-mkv/audedid.sh  kernel patch, audio EDID override (only with audio_edid_override = on; on|off|status|check)
+/mnt/ubi_boot/oppo-dv-mkv/edid.sh     kernel patch, audio EDID override and video EDID SDR only (audio_edid_override,
+                                      video_edid_sdr; audio on|off, video on|off, status, check)
 /mnt/ubi_boot/oppo-dv-mkv/subs.sh     subtitle patch (one layout per regional v65 player program; check)
 /mnt/ubi_boot/oppo-dv-mkv/image_bdp83.bin  subtitle colour menu image, built at install time, swapped into /res at boot
 /mnt/ubi_boot/oppo-dv-mkv/alacdec.bin, bdpaudec.db  ALAC audio decoder of firmware 56/60 and the player's audio decoder
@@ -2128,6 +2170,12 @@ requests.
 
 ## Changelog
 
+- **v2.4.5-beta (not released yet): Video EDID: SDR only.**
+  - **Video EDID: SDR Only** (`video_edid_sdr`, off; also in Setup > Extras): the player takes the TV for an SDR-only
+    one, so HDR10, HDR10+ and Dolby Vision play in SDR (Dolby Vision through the player's Dolby engine, disc menus
+    with the right colours). From the next power-on. See
+    [Video EDID: SDR only](#video-edid-sdr-only-v245).
+  - `audedid.sh` is replaced by `edid.sh` (audio and video EDID overrides in one hook); an update removes the old file.
 - **v2.4.4-beta: MKV with PGS and an external .srt no longer stops, updates keep your settings, MP4 Atmos names,
   disc-image subtitles after a title change.** A beta: tested on one player (RU).
   - **MKV with PGS subtitles and a second subtitle stopped after some minutes** (#27): with an external .srt next to

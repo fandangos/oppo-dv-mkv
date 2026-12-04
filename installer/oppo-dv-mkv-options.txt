@@ -77,6 +77,14 @@ dynamic_hdr = dv
 #   Needs the Dolby Vision MKV fix. From Setup > Extras: after a restart.
 audio_edid_override = off
 #
+# video_edid_sdr = on | off
+#   on = the player takes the TV on its main HDMI output for an SDR-only one: it hides HDR10 / HLG, HDR10+ and Dolby Vision
+#   in what the TV reports. Dolby Vision (files and discs, menus included) is then turned into SDR by the player's own
+#   Dolby engine; HDR10 into SDR as for an SDR TV (with HDR Setting = Dolby Vision: TS / MP4 / discs by the Dolby engine
+#   too). For a TV or projector whose HDR looks worse than good SDR, or a Dolby Vision TV you want SDR on. Needs the Dolby
+#   Vision MKV fix. From Setup > Extras: after a restart.
+video_edid_sdr = off
+#
 # smb23 = on | off
 #   Network menu: servers that only speak SMB2 or SMB3 (Windows 10/11, NAS with SMB1 switched off) are listed and can be
 #   opened and played from. Servers the player can use on its own (SMB1) are used as before. Needs the Dolby Vision MKV

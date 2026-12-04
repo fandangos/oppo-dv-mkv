@@ -38,6 +38,8 @@ HEVC MKV files with HDR10+ play in HDR10+ on a TV that has it (hdr10plus = off: 
 Dolby Vision too, dynamic_hdr = dv or hdr10plus chooses when the TV has both. audio_edid_override = on (off as shipped): all audio
 formats whatever the receiver reports, for a zone 2 that reports stereo; untested on a real one, and a device that cannot
 decode them gives silence or noise.
+Since v2.4.5 (beta): video_edid_sdr = on (off as shipped, also in Setup > Extras): the TV is taken for an SDR-only one, so
+HDR10, HDR10+ and Dolby Vision play in SDR (Dolby Vision tone-mapped by the player). From the next power-on.
 Since v2.4.0 (beta): bd_region = on (off as shipped): the region of each Blu-ray (A/B/C) is set from the disc itself.
 uop_free = on (off as shipped): remote keys work where a disc forbids them. Both also in Setup > Extras; ports of
 autoABC / UOPfree by DamnFine815 (MIT). Since v2.4.1 the installer refuses while standalone autoABC or UOPfree is

@@ -66,6 +66,12 @@ if [ "$1" = relp ]; then
   [ -f $D/xtmenu.sh ] && [ "$(opt setup_extras)" != off ] && run xtmenu "Setup page" sh $D/xtmenu.sh live
   exit 0
 fi
+# Video EDID SDR only: switched on by the boot wrapper (before the player program's first EDID read); logged here
+if [ -f $D/edid.sh ] && [ "$(opt video_edid_sdr)" = on ]; then
+  n=0; until [ -s /tmp/oppodv-edid.log ] || [ $n -ge 300 ]; do sleep 0.1; n=$((n + 1)); done
+  log "edid: $(cat /tmp/oppodv-edid.log 2>/dev/null || echo 'video SDR only: not switched on (driver not loaded?)')"
+  sh $D/edid.sh status 2>&1 | grep -q 'video SDR only on' || FAIL="${FAIL:+$FAIL, }video EDID SDR only"
+fi
 # SMB2/SMB3 in the Network menu: first (it does not need the player, and the player looks for servers soon after it starts)
 if [ -f $D/smbbr.sh ]; then
   if [ "$(opt smb23)" = off ]; then log "smb23: off (smb23 = off)"
@@ -125,7 +131,7 @@ HVCC=   # MKVs whose hvcC has no VPS/SPS/PPS (kernel); DV is signalled for them 
 [ -f $D/ftrfix.sh ] && run ftrfix "MP4 stop" sh $D/ftrfix.sh on           # hang at the next file after an MP4 with audio was stopped (kernel)
 [ -f $D/mp4elfix.sh ] && run mp4elfix "MP4 profile 7" sh $D/mp4elfix.sh on   # profile 7 MP4s that stop after a second (kernel)
 [ -f $D/hdr10p.sh ] && run hdr10p "HDR10+" sh $D/hdr10p.sh on              # HDR10+ lost at keyframes (kernel)
-[ -f $D/audedid.sh ] && [ "$(opt audio_edid_override)" = on ] && run audedid "audio EDID override" sh $D/audedid.sh on
+[ -f $D/edid.sh ] && [ "$(opt audio_edid_override)" = on ] && run edid "audio EDID override" sh $D/edid.sh audio on
 lp_opts
 if [ -f $D/uopfree.sh ] && [ "$(opt uop_free)" = on ]; then   # remote keys where a disc prohibits them
   a=$(uopf); if [ -n "$a" ]; then log "uopfree: off ($a is installed)"; else run uopfree "UOP Free" sh $D/uopfree.sh on; fi

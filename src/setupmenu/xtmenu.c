@@ -82,7 +82,7 @@ _Static_assert(sizeof(struct item) == 0x14, "item");
 _Static_assert(sizeof(struct desc) == 0x38, "desc");
 
 // ---- the options --------------------------------------------------------------------------------------------------
-#define NOPT  14
+#define NOPT  15
 #define NVMAX 13
 #define OPT_H10 9                  /* rows hdr10plus, dynamic_hdr */
 #define OPT_DYN 10
@@ -134,6 +134,8 @@ static const struct opt O[NOPT] = {
       u"Remote keys work where a disc prohibits them (skip, menu, audio)", 2, 1, LIVE_UOP, ONOFF },
     { "bd_region", u"Auto Region",
       u"Blu-ray region A/B/C set from each disc (on: after a restart)", 2, 1, LIVE_BDR, ONOFF },
+    { "video_edid_sdr", u"Video EDID: SDR Only",
+      u"TV as SDR-only: HDR and Dolby Vision converted to SDR (after a restart)", 2, 1, LIVE_NONE, ONOFF },
 };
 
 #include "xtext.h"

@@ -90,3 +90,5 @@ for h in 0x7eb5512c:c4_l5:eb 0x7eb3ece0:c4_sendx:ea 0x7eb55134:c4_fixed:eb 0x7eb
   grep -q "^H=.*$s:[0-9a-f]*:$w" dvcm.sh || { echo "dvcm.sh hook word for $n ($s) is not $w"; exit 1; }
 done
 echo "dvcm.sh stub matches dvcm.S"
+# edid.sh (audio + video EDID overrides) carries edid.S as hex for the three driver builds: rebuild and compare
+sh edid/build.sh

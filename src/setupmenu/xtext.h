@@ -45,6 +45,9 @@ static const u16 *const T_LABEL[NOPT][NLANG] = {
     u"解除UOP限制", u"解除UOP限制", u"UOP制限解除", u"Снять запреты UOP" },
   { u"Auto Region", u"Auto-Region", u"Région auto", u"Región automática", u"Regione automatica", u"Auto-region",
     u"Automatische regio", u"Auto region", u"自动区域", u"自動區域", u"自動リージョン", u"Авто-регион" },
+  { u"Video EDID: SDR Only", u"Video-EDID: nur SDR", u"EDID vidéo : SDR seul", u"EDID de vídeo: solo SDR",
+    u"EDID video: solo SDR", u"Video-EDID: endast SDR", u"Video-EDID: alleen SDR", u"EDID wideo: tylko SDR",
+    u"视频 EDID：仅 SDR", u"視訊 EDID：僅 SDR", u"映像 EDID：SDR のみ", u"Видео EDID: только SDR" },
 };
 static const u16 *const T_HELP[NOPT][NLANG] = {
   { u"Dolby Vision from MKV files. Off: the player's own way",
@@ -208,4 +211,16 @@ static const u16 *const T_HELP[NOPT][NLANG] = {
     u"根据每张光盘设置蓝光区域 A/B/C（开启：重启后）", u"依每張光碟設定藍光區域 A/B/C（開啟：重新啟動後）",
     u"ディスクごとにブルーレイのリージョン A/B/C を設定（オン：再起動後）",
     u"Регион Blu-ray A/B/C по каждому диску (вкл.: после перезапуска)" },
+  { u"TV as SDR-only: HDR and Dolby Vision converted to SDR (after a restart)",
+    u"TV als reines SDR-Gerät: HDR und Dolby Vision werden SDR (nach Neustart)",
+    u"TV vue comme SDR : HDR et Dolby Vision convertis en SDR (après redémarrage)",
+    u"TV como solo SDR: HDR y Dolby Vision se convierten a SDR (tras reiniciar)",
+    u"TV solo SDR: HDR e Dolby Vision convertiti in SDR (al riavvio)",
+    u"TV:n som endast SDR: HDR och Dolby Vision blir SDR (efter omstart)",
+    u"Tv als alleen-SDR: HDR en Dolby Vision worden SDR (na herstart)",
+    u"TV jako tylko SDR: HDR i Dolby Vision zamieniane na SDR (po restarcie)",
+    u"将电视视为仅 SDR：HDR 和杜比视界转换为 SDR（重启后）",
+    u"將電視視為僅 SDR：HDR 與杜比視界轉換為 SDR（重新啟動後）",
+    u"テレビを SDR 専用として扱い、HDR とドルビービジョンを SDR に変換（再起動後）",
+    u"ТВ как только SDR: HDR и Dolby Vision в SDR (после перезапуска)" },
 };

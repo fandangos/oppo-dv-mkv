@@ -50,6 +50,15 @@ if [ ! -e $D/disable ]; then
         [ "$(md5sum $D/$f 2>/dev/null | cut -d' ' -f1)" = "$m" ] && ln -sf $D/$f /res/$f
       done
     fi
+    # Video EDID SDR only (option video_edid_sdr): the player program loads the driver and reads the TV's EDID soon
+    # after; the EDID hook has to be in before that read (it is never forced). Watch for the driver, then at once.
+    V=$(tr -d '\r' < $D/options.txt 2>/dev/null | grep -v '^[[:space:]]*#' \
+        | sed -n 's/^[[:space:]]*video_edid_sdr[[:space:]]*=[[:space:]]*\([A-Za-z]*\).*/\1/p' | sed -n '$p')
+    rm -f /tmp/oppodv-edid.log
+    if [ "$V" = on ] && [ -f $D/edid.sh ] && [ -z "$OPPODV_D" ]; then
+      ( n=0; until grep -q '^bdpdrv1 ' /proc/modules || [ $n -ge 1200 ]; do sleep 0.05; n=$((n + 1)); done
+        r=$(sh $D/edid.sh video on 2>&1); echo "[$(cut -d' ' -f1 /proc/uptime)] $r" > /tmp/oppodv-edid.log ) &
+    fi
     mv -f $D/dvmkv.log $D/dvmkv.log.1 2>/dev/null   # the previous boot's log, for boots that did not end well
     [ -f $D/dvmkv.sh ] && sh $D/dvmkv.sh > $D/dvmkv.log 2>&1 &
   fi

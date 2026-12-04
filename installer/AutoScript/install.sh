@@ -10,7 +10,7 @@
 #   /mnt/ubi_boot/bdpprog.prev          the boot script of jb_overlay, if it was installed first (the wrapper chains to it;
 #                                       autoABC: only from v2.4.0 installs, given back by the uninstaller)
 #   /mnt/ubi_boot/oppo-dv-mkv/          dvmkv.sh + the installed parts: dvhook.sh, p7kel.sh, bgfix.sh, sarfix.sh, arflag.sh, dvexit.sh, dvcm.sh, hvccfix.sh, uopfree.sh, bdregion.sh (+ bdhook.bin/.sym, bdregiond, bdregion, bdhdmv, bdcallgraph), extsub.sh (+ extsub.bin, extmulti.bin),
-#                                       ftrfix.sh, mp4elfix.sh, alacdec.bin, bdpaudec.db, vidopt.sh, isomusic.sh, dlnaiso, dlnaiso.sh, smbbr, smbbr.sh, hdr10p.sh, audedid.sh,
+#                                       ftrfix.sh, mp4elfix.sh, alacdec.bin, bdpaudec.db, vidopt.sh, isomusic.sh, dlnaiso, dlnaiso.sh, smbbr, smbbr.sh, hdr10p.sh, edid.sh,
 #                                       dmrhook.sh, dmrhook.bin, xtmenu.sh, xtload.bin, xtmenu.bin (Dolby Vision MKV fix),
 #                                       bootmsg.sh, bootmsg.bin (all), subs.sh,
 #                                       image_bdp83.bin, font.bin (subtitles), fpage.sh (factory menu), languages.txt (MP4/MKV language list, from
@@ -355,7 +355,7 @@ if [ -z "$DV$SUBS$MENU" ] && [ -n "$MENU_NN" ] && [ -z "$IN_DV$IN_SUBS" ]; then
   HEAD="NOTHING TO INSTALL - this player does not need it. Nothing was changed."; result; exit 0
 fi
 [ -n "$DV$SUBS$MENU" ] || fail "none of the parts in this zip can be installed safely on this player"
-FILES="dvmkv.sh${BMSG:+ bootmsg.sh bootmsg.bin}${DV:+ dvhook.sh p7kel.sh bgfix.sh sarfix.sh arflag.sh dvexit.sh dvcm.sh hvccfix.sh ftrfix.sh mp4elfix.sh hdr10p.sh audedid.sh uopfree.sh bdregion.sh bdhook.bin bdhook.sym bdregiond bdregion bdhdmv bdcallgraph alacdec.bin vidopt.sh isomusic.sh}${ISO:+ dlnaiso dlnaiso.sh dmrhook.sh dmrhook.bin}${SMB:+ smbbr smbbr.sh}${PAGE:+ xtmenu.sh xtload.bin xtmenu.bin extsub.sh extsub.bin extmulti.bin}${SUBS:+ subs.sh}${MENU:+ fpage.sh}"
+FILES="dvmkv.sh${BMSG:+ bootmsg.sh bootmsg.bin}${DV:+ dvhook.sh p7kel.sh bgfix.sh sarfix.sh arflag.sh dvexit.sh dvcm.sh hvccfix.sh ftrfix.sh mp4elfix.sh hdr10p.sh edid.sh uopfree.sh bdregion.sh bdhook.bin bdhook.sym bdregiond bdregion bdhdmv bdcallgraph alacdec.bin vidopt.sh isomusic.sh}${ISO:+ dlnaiso dlnaiso.sh dmrhook.sh dmrhook.bin}${SMB:+ smbbr smbbr.sh}${PAGE:+ xtmenu.sh xtload.bin xtmenu.bin extsub.sh extsub.bin extmulti.bin}${SUBS:+ subs.sh}${MENU:+ fpage.sh}"
 for f in $FILES bdpprog ${SUBS:+$(for q in $SQUARES; do echo sq$q.png; done) font.bin.gz}; do
   [ -f $S/oppo-dv-mkv/$f ] || fail "missing $f on the stick (unzip the whole release)"
   grep -q " $f\$" $S/oppo-dv-mkv/MD5SUMS && [ "$(m5 $S/oppo-dv-mkv/$f)" = "$(grep " $f\$" $S/oppo-dv-mkv/MD5SUMS | cut -d' ' -f1)" ] \
@@ -369,7 +369,8 @@ put(){  # atomic copy: $1 source, $2 destination
   echo "  $2 installed"
 }
 for f in $FILES; do put $S/oppo-dv-mkv/$f $D/$f || fail "writing $D/$f"; done
-[ -z "$DV" ] && [ -e $D/p7kel.sh ] && rm -f $D/dvhook.sh $D/p7kel.sh $D/bgfix.sh $D/sarfix.sh $D/arflag.sh $D/dvexit.sh $D/dvcm.sh $D/hvccfix.sh $D/ftrfix.sh $D/mp4elfix.sh $D/hdr10p.sh $D/audedid.sh $D/alacdec.bin $D/bdpaudec.db $D/vidopt.sh $D/isomusic.sh && echo "  Dolby Vision MKV fix not installed now: older copy removed"
+[ -z "$DV" ] && [ -e $D/p7kel.sh ] && rm -f $D/dvhook.sh $D/p7kel.sh $D/bgfix.sh $D/sarfix.sh $D/arflag.sh $D/dvexit.sh $D/dvcm.sh $D/hvccfix.sh $D/ftrfix.sh $D/mp4elfix.sh $D/hdr10p.sh $D/edid.sh $D/alacdec.bin $D/bdpaudec.db $D/vidopt.sh $D/isomusic.sh && echo "  Dolby Vision MKV fix not installed now: older copy removed"
+rm -f $D/audedid.sh   # replaced by edid.sh (audio + video EDID overrides) in v2.4.5
 [ -z "$ISO" ] && [ -e $D/dmrhook.sh ] && rm -f $D/dlnaiso $D/dlnaiso.sh $D/dmrhook.sh $D/dmrhook.bin && echo "  DLNA disc images not installed now: older copy removed"
 [ -z "$SMB" ] && [ -e $D/smbbr.sh ] && rm -f $D/smbbr $D/smbbr.sh && echo "  SMB2/SMB3 shares not installed now: older copy removed"
 [ -z "$BMSG" ] && [ -e $D/bootmsg.sh ] && rm -f $D/bootmsg.sh $D/bootmsg.bin && echo "  boot message not installed now: older copy removed"
@@ -420,7 +421,7 @@ if [ -f $OS ]; then
     [ -n "$OPK$OPC" ] && echo "  options: ${OPK:+kept from the player: $OPK}${OPK:+${OPC:+; }}${OPC:+changed by the stick file: $OPC}"
   else put $OS $D/options.txt || fail "writing $D/options.txt"; fi
   v(){ x=$(tr -d '\r' < $D/options.txt | grep -v '^[[:space:]]*#' | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z); echo ${x:-${2:-stock}}; }
-  echo "  options: dv_mkv $(v dv_mkv on), dv_l5 $(v dv_l5 on), forced_subs $(v forced_subs off), native_25p $(v native_25p), menu_refresh $(v menu_refresh), default_language $(v default_language), dlna_iso $(v dlna_iso on), hdr10plus $(v hdr10plus on), dynamic_hdr $(v dynamic_hdr dv), audio_edid_override $(v audio_edid_override off), smb23 $(v smb23 on), boot_message $(v boot_message on), setup_extras $(v setup_extras on), uop_free $(v uop_free off), bd_region $(v bd_region off), ext_subs $(v ext_subs on)"
+  echo "  options: dv_mkv $(v dv_mkv on), dv_l5 $(v dv_l5 on), forced_subs $(v forced_subs off), native_25p $(v native_25p), menu_refresh $(v menu_refresh), default_language $(v default_language), dlna_iso $(v dlna_iso on), hdr10plus $(v hdr10plus on), dynamic_hdr $(v dynamic_hdr dv), audio_edid_override $(v audio_edid_override off), video_edid_sdr $(v video_edid_sdr off), smb23 $(v smb23 on), boot_message $(v boot_message on), setup_extras $(v setup_extras on), uop_free $(v uop_free off), bd_region $(v bd_region off), ext_subs $(v ext_subs on)"
 elif [ -f $D/options.txt ]; then echo "  $D/options.txt kept (no oppo-dv-mkv-options.txt on the stick)"; fi
 [ -z "$MENU" ] && [ -e $D/fpage.sh ] && rm -f $D/fpage.sh && echo "  factory menu shortcut not installed now: older copy removed"
 if [ -n "$SUBS" ]; then

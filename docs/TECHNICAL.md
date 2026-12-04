@@ -1446,13 +1446,36 @@ EDID has the HDR10+ block and HDR Setting is Auto.
   before VPS / SPS / PPS (AUD CLL MDCV T35 VPS SPS PPS) every keyframe became HDR10: VSIF off, SDR / HDR10 packet, on again. 0x7eb22ea4
   `strne` -> `strlo` (only 0 and 1 are set to 1).
 
-## Part 11: audio EDID override (`audedid.sh`, v2.3.0)
+## Part 11: EDID overrides (`edid.sh`: audio v2.3.0, video SDR only v2.4.5)
 
-`fgParserExtEDID` (0x7ebb8bb8) calls `vParserCEADataBlock`, which adds the audio descriptors to `_HdmiSinkAvCap` (0x7eea9788 on RU: +0x54
-format mask, +0x58.. per format, +0xd6 speakers). The hook runs it again on a built-in audio and speaker block. The code replaces
-`_SetUserAudDecEdid` (console command `hdmi.auddecedid`, unused; 0x7ebd6d38, 0x7ebd6d68 or 0x7ebd6d3c by driver build), so that
-command is "apply now": the same block, then `AVD_GetEdid` (the driver's copy), no hot-plug. Do not call `vClearEdidInfo` / `vCheckEDID`
-to read the EDID again: it fails outside a real hot-plug and leaves the player without a sink.
+`fgParserExtEDID` (its call at 0x7ebb8bb8) runs `vParserCEADataBlock` on the CTA data blocks of the EDID, which fills `_HdmiSinkAvCap`
+(0x7eea9788 on RU: +0x54 audio format mask, +0x58.. per format, +0xd6 speakers; the HDR / Dolby Vision fields from the
+extended blocks). One hook (`src/kernel/edid.S`, 312 bytes) replaces that call; a flags word at +0x9c of the hook says
+which part is on:
+
+- **bit 0, audio (`audio_edid_override`):** after the device's blocks, `vParserCEADataBlock` runs again on a built-in audio and
+  speaker block. `_start` (the console command `hdmi.auddecedid`) is "apply now": the same block, then `AVD_GetEdid` (the
+  driver's copy), no hot-plug.
+- **bit 1, video SDR only (`video_edid_sdr`):** before the parse, extended blocks (tag 7) HDR static metadata (ext 6), HDR
+  dynamic metadata (ext 7) and the vendor-specific video blocks (ext 1) of Dolby (OUI 00-D0-46) and HDR10+ (90-84-8B) get
+  the unused ext tag 0xF0, which the parser skips. The player then reports static_hdr 0x00 / dynamic_hdr 0x00 and behaves
+  as with an SDR TV: Dolby Vision goes through the Dolby IP's SDR output (disc menus included), HDR10 through its own
+  conversion. The tag is changed in the buffer the parser is given; the EDID is read from the device again at each
+  hot-plug.
+
+The code goes over `_SetUserAudDecEdid` + `_SetUserPcmEdid` (console commands `hdmi.auddecedid` / `hdmi.pcmedid`, unused:
+the player program never sends them), contiguous at 0x7ebd6d38, 0x7ebd6d68 or 0x7ebd6d3c by driver build; the
+`hdmi.pcmedid` entry (+0x98) stays a valid `bx lr`. `edid.sh` writes the hook only when the cave holds the stock bytes
+of one of the three builds (`src/kernel/edid/stock_*.hex`), leaves it in place with flags 0 when both parts are off
+(the call site is then stock again), and refuses an unknown state. `src/kernel/edid/build.sh` builds `edid.S` for each
+cave and regenerates `edid.sh` (`../build.sh` fails if they differ). The player program inserts `bdpdrv1` itself and reads the
+EDID soon after, and it keeps its own copy of the HDR capabilities (taken at that read and at each hot-plug), so the
+video part must be in before the first read: the boot wrapper (`bdpprog`) starts a watcher just before the player
+that runs `edid.sh video on` as soon as `bdpdrv1` is in `/proc/modules` (polled every 50 ms; `edid.sh` takes ~0.15 s),
+and `dvmkv.sh` logs its result. Measured: after a cold boot the sink fields +0x130/+0x131/+0x137..+0x140/+0x149..+0x1bb
+were zero with no hot-plug. Set later (`dvmkv.sh` at ~2.6 s, or by hand) it is too late: it then works only from the
+next hot-plug; clearing those fields in RAM is not enough either, as the player program does not read them again. Do not call `vClearEdidInfo` / `vCheckEDID` to read the EDID again: it
+fails outside a real hot-plug and leaves the player without a sink.
 
 ## Player program layouts
 
