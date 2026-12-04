@@ -170,7 +170,7 @@ MKV fix, and every place is checked before it is written.
 | *️⃣ | **No italics** in ASS and MP4 text subtitles; a `\|` starts a new line | MKV ASS, MP4 `tx3g`; all MKV/MP4 text | ✅ italics; `\|` is a character | v2.2.0 | [fix 28](#28-text-subtitles-encodings-tags-and-line-handling-v220) |
 | 🔊 | **Audio tracks after the 10th never available**; the file's last audio track took the place of the 10th | MKV with more than 10 audio tracks | ✅ the [language list](#language-list) chooses the 10; without a list the first 10 | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
 | 🏷️ | **Dolby TrueHD listed as "MLP"** in the audio menu | MKV with TrueHD (also Atmos) | ✅ "Dolby TrueHD" | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
-| 🔊 | **Dolby Atmos never named** (the firmware has no Atmos text at all) | MKV with TrueHD or DD+ Atmos, MP4 with DD+ Atmos | ✅ "Dolby TrueHD Atmos" / "Dolby DD+ Atmos" in the info bar, the audio menu and the IP control answer (MKV DD+ from v2.3.0, MP4 DD+ from the next release) | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
+| 🔊 | **Dolby Atmos never named** (the firmware has no Atmos text at all) | MKV with TrueHD or DD+ Atmos, MP4 with DD+ Atmos | ✅ "Dolby TrueHD Atmos" / "Dolby DD+ Atmos" in the info bar, the audio menu and the IP control answer (MKV DD+ from v2.3.0, MP4 DD+ from v2.4.4) | v2.2.0 | [fix 29](#29-mkv-language-list-and-forced-subtitles-v220) |
 | 🏷️ | **Audio tracks without a language** in the audio menu (mkvmerge leaves it out for English, MKV's default) | MKV | ✅ "English" | v2.3.0 | [changelog](#changelog) |
 | 🏷️ | **Subtitle menu shows only the language** | MKV | ✅ format (SRT, ASS, VTT, PGS, VobSub) and "Forced" too | v2.3.0 | [changelog](#changelog) |
 | 💬 | **Italic text without outline** and with jagged edges | embedded text subtitles | ✅ like the rest of the text | v2.3.0 | [changelog](#changelog) |
@@ -352,7 +352,7 @@ install zip next to the `AutoScript` folder. The three video options are part of
 **off** (`stock`): nothing about the picture changes until you edit the file. To change one, edit the file on the USB
 stick and run the installer again (see [Install](#install)); running the installer without the file keeps what is
 installed. Since v2.1.2 most of them can also be changed on the player, in
-[Setup > Extras](#setup--extras-page-v212), which writes the installed copy of the file. From the next release an
+[Setup > Extras](#setup--extras-page-v212), which writes the installed copy of the file. Since v2.4.4 an
 install (also an update) keeps the options set on the player: only the lines you changed in the file on the stick
 (a value other than the one shipped) replace them; up to v2.4.3 the file on the stick replaced them all.
 
@@ -1844,7 +1844,7 @@ TV's input status (the C1 now and then reports 2160p25 as 24 Hz; the player's lo
 - `menu_refresh = 60`: home menu at 2160p60 (Auto) and 1080p60 (Source Direct) right after power-on and after 24,
   25 and 50 Hz films; three cold boots.
 - `default_language`: the four defaults read back as set (`en/en/en/auto`). A real factory reset was **not** run.
-  `zh-tw` (next release): read back as `zh-tw/en/en/zh` on the player and on a copy of every program's memory;
+  `zh-tw` (v2.1.0): read back as `zh-tw/en/en/zh` on the player and on a copy of every program's memory;
   `zh_tw` and `zh-TW` are read the same way, an unknown code keeps the firmware's own.
 - Offline: the option tables for the eleven player programs we hold, applied to a copy of each program's memory and
   taken off again (byte-identical afterwards); the re-ordered branches disassembled; a program changed inside a
@@ -2128,6 +2128,18 @@ requests.
 
 ## Changelog
 
+- **v2.4.4-beta: MKV with PGS and an external .srt no longer stops, updates keep your settings, MP4 Atmos names,
+  disc-image subtitles after a title change.** A beta: tested on one player (RU).
+  - **MKV with PGS subtitles and a second subtitle stopped after some minutes** (#27): with an external .srt next to
+    the file (or a text or VobSub track inside it), picture and sound froze for good after a few minutes, at the
+    same spot each time from the start. The PGS data was never handed back, so the subtitle buffer filled up.
+  - **An update no longer resets the options:** every install copied the zip's `oppo-dv-mkv-options.txt` over the
+    player's, so what was set in Setup > Extras (e.g. UOP Free, Auto Region) was off again after an update. Now
+    only the lines you changed in the file on the stick replace the player's settings; the log lists what was kept.
+  - **MP4 with Dolby Digital Plus Atmos** is named "Dolby DD+ Atmos" (info bar, audio menu, IP control), as MKV.
+  - **External subtitles of disc images stay listed after a title change:** at the end of a title or episode, or
+    when the disc menu came up, the external subtitle files vanished from the subtitle list until the image was
+    stopped and started again.
 - **v2.4.3-beta: profile 7 picture breakup at bitrate jumps, the player restarts by itself after an install, faster
   MKV start over DLNA, update fixes.** A beta: tested on one player (RU).
   - **Profile 7 MKV: picture breakup or freeze where the bitrate jumps (#27):** at a sudden jump (e.g. 30 to 85 Mbps

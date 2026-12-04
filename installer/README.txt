@@ -29,7 +29,7 @@ Since v2.1.2 (beta): Setup > Extras, a new page in the player's own Setup menu (
 changes the options on the player: Dolby Vision MKV and L5 at once, the others after the next power-on (English only
 for now; RU 65-0131 program family). New options: dv_mkv = off (no Dolby Vision from MKV, the player's own way),
 dv_l5 = off (no L5 to the TV, Oppo's way), setup_extras = off (no Extras page). Installing with
-oppo-dv-mkv-options.txt on the stick replaced what was set on the player (up to v2.4.3). From the next release an
+oppo-dv-mkv-options.txt on the stick replaced what was set on the player (up to v2.4.3). Since v2.4.4 an
 install keeps what was set on the player; only the lines you change in oppo-dv-mkv-options.txt replace it.
 Since v2.3.0 (beta): servers that only speak SMB2 / SMB3 (Windows, a NAS with SMB1 switched off) can be opened in the
 player's Network menu (part of the Dolby Vision MKV fix; smb23 = off turns it off). Not tested with Windows yet.
