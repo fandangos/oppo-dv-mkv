@@ -349,7 +349,7 @@ CAVE4 void mp4_tkhd(u8 *p, const u8 *b, u32 base) {
 #define ESH_PTS      0x18       /* SPS packet (ESH): u64 PTS, 90 kHz; [0] = fragment list, [1] = next packet */
 #define PG_MAGIC     0x53475050u
 struct frag { u8 *p; u32 n; struct frag *next; };
-struct pgblk { u32 magic; void *esh; u32 left; void *pk; };
+struct pgblk { u32 magic; void *esh; u32 n; void *pk; };
 struct pgpk { struct frag *f; void *next; u32 magic; struct pgblk *b; struct frag f1, f2; u8 h[20]; };
 typedef void *(*alloc_t)(u32); typedef void (*free_t)(void *); typedef u32 (*cons_t)(void *);
 
@@ -417,7 +417,7 @@ CAVE4 void pg_feed(void **esh, u32 base) {
     }
     struct pgpk *k = n ? ((alloc_t)(base + VA_ALLOC))(n * sizeof *k) : 0;
     if (!k) { ((free_t)(base + VA_FREE))(b); goto raw; }
-    b->magic = PG_MAGIC; b->esh = esh; b->left = n; b->pk = k;
+    b->magic = PG_MAGIC; b->esh = esh; b->n = n; b->pk = k;
     u64 pts = *(u64 *)((u8 *)esh + ESH_PTS);
     for (o = 0, l = 0; l < n; l++, k++) {
         u32 sl = 3 + (d[o + 1] << 8 | d[o + 2]), fl = sl;
@@ -457,11 +457,16 @@ CAVE4 u32 pg_mode(u8 *x, u32 base) {
     return !mix;
 }
 
-/* The PG decoder consumed a packet: one of ours -> 0 until the last of its block, then the real packet to release. */
+/* The PG decoder reports a packet consumed. It does that once per display set, for the set's last packet (normally
+ * END; bdpprog PgProcessor 0x2fce7c, "consumed up to here" as in a ring buffer); the other packets of the set are
+ * never reported. So a block is done when its last packet is reported. (Until v2.4.4 a block waited for every
+ * packet: it was never freed, the real packet never released, and after some minutes the full subtitle stream
+ * buffer stopped the whole file: issue #27, MKV PGS with an external .srt or another subtitle format.)
+ * One of ours -> 0 until the last packet of its block, then the real packet to release. */
 CAVE4 void *pg_done(struct pgpk *k, u32 base) {
     if (k->magic != PG_MAGIC || k->b->magic != PG_MAGIC) return k;
     struct pgblk *b = k->b;
-    if (--b->left) return 0;
+    if (k != (struct pgpk *)b->pk + b->n - 1) return 0;
     void *esh = b->esh;
     b->magic = 0;
     ((free_t)(base + VA_FREE))(b->pk); ((free_t)(base + VA_FREE))(b);
