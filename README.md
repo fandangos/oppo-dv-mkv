@@ -1990,6 +1990,7 @@ On one player (RU), with a Hisense TV that has Dolby Vision and HDR10+, an LG C1
 |---|---|---|
 | HEVC MKV with HDR10+, TV with HDR10+ | HDR10 | ✅ HDR10+ on the TV, no stutter |
 | Same file, data order of web releases (SEI before the stream headers) | | ✅ HDR10+ all the time; without `hdr10p.sh` it dropped out at keyframes |
+| HDR10+ profile B file, HDR10+ data before the mastering display data at keyframes | HDR10 | ✅ HDR10+ all the time (v2.4.5; before: stutter every 2-3 s) |
 | Same file, TV without HDR10+ | HDR10 | ✅ HDR10, no HDR10+ packet |
 | Dolby Vision + HDR10+ file, TV with both, Preferred HDR = Dolby Vision / HDR10+ | HDR10 | ✅ Dolby Vision / HDR10+ (the player's state, 300 of 300 samples; not looked at on the TV) |
 | Same file, TV with Dolby Vision only, Preferred HDR = HDR10+ | HDR10 | ✅ Dolby Vision |
