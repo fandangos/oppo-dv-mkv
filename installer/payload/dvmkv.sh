@@ -1,6 +1,13 @@
 #!/bin/sh
 # oppo-dv-mkv runtime (started by /mnt/ubi_boot/bdpprog at every boot): wait for the player, apply the RAM patches,
 # show the result on screen (boot message), then mark the boot healthy. Log: /mnt/ubi_boot/oppo-dv-mkv/dvmkv.log
+# The patches run in three groups (marked EARLY / LIB / LATE below):
+#  EARLY: as soon as the player process exists; the parts that patch the program itself and must be in before the
+#         player reads the patched places at its start (SMB2/SMB3, video options, subtitles "prog")
+#  LIB:   once the player has loaded liblp.so ("player ready"): subtitles "lib" first, then the other liblp and kernel module parts. The liblp watcher
+#         ("dvmkv.sh relp") runs the liblp-dependent ones of them again whenever the player loads liblp anew.
+#  LATE:  the rest (UOP Free, ISO under Music, factory menu, DLNA ISO, Setup page, external subtitles, Auto Region,
+#         boot message, watcher, extras, health mark)
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 D=${OPPODV_D:-/mnt/ubi_boot/oppo-dv-mkv}
 VERSION=@VERSION@
@@ -53,6 +60,9 @@ if [ "$1" = relp ]; then
   if [ -z "$b" ]; then log "liblp: unloaded (a disc plays)"
   else
     log "liblp: loaded again at $b (or the splitter module)"
+    # subtitles first (a playback takes its colour from the liblp palette when it starts): the liblp half only, the
+    # program half of "subs.sh prog" stays in the player's memory
+    [ -f $D/subs.sh ] && run "subs lib" "subtitles (liblp)" sh $D/subs.sh lib
     # the splitter kernel module is unloaded and loaded again together with liblp: its patches (hvcC, MP4 stop, MP4
     # profile 7) are gone too. It can come back a moment after liblp.
     n=0; until grep -q '^splitter ' /proc/modules || [ $n -ge 10 ]; do sleep 1; n=$((n + 1)); done
@@ -60,12 +70,12 @@ if [ "$1" = relp ]; then
     [ -f $D/ftrfix.sh ] && run ftrfix "MP4 stop" sh $D/ftrfix.sh on
     [ -f $D/mp4elfix.sh ] && run mp4elfix "MP4 profile 7" sh $D/mp4elfix.sh on
     run dvhook "Dolby Vision MKV/MP4" sh $D/dvhook.sh on && lp_opts
-    [ -f $D/subs.sh ] && run subs "subtitles" sh $D/subs.sh
     [ -n "$FAIL" ] && log "liblp: not everything is back: $FAIL"
   fi
   [ -f $D/xtmenu.sh ] && [ "$(opt setup_extras)" != off ] && run xtmenu "Setup page" sh $D/xtmenu.sh live
   exit 0
 fi
+# ===== EARLY group: the player program itself, no liblp.so needed =====
 # SMB2/SMB3 in the Network menu: first (it does not need the player, and the player looks for servers soon after it starts)
 if [ -f $D/smbbr.sh ]; then
   if [ "$(opt smb23)" = off ]; then log "smb23: off (smb23 = off)"
@@ -108,10 +118,18 @@ fi
 # video options at once (they patch the program itself, no library needed): the player picks its first HDMI output
 # (home menu refresh) a few seconds after it starts and keeps it until something is played
 [ -f $D/vidopt.sh ] && run video "video options" sh $D/vidopt.sh apply $D/options.txt   # 25p/30p, menu refresh, default language
+# subtitles, the program half (colour + preview tables, glyph flags, outline row): it needs no liblp.so, so it is in
+# long before the first playback; the liblp half follows right after "player ready"
+[ -f $D/subs.sh ] && run "subs prog" "subtitles" sh $D/subs.sh prog
+# ===== LIB group: after the player has loaded liblp.so (again by the watcher, "relp" above) =====
 n=0; until grep -q liblp.so /proc/$P/maps 2>/dev/null; do
   n=$((n+1)); [ $n -gt 120 ] && { log "player not ready"; exit 1; }; sleep 1
 done
 log "player ready"
+# subtitles, the liblp half (palette, edge width) first: a playback takes its subtitle colour from the liblp palette when
+# it starts, so a file started before this patch shows the stock colour for the whole playback (at the end of this group,
+# ~20 s after "player ready", an early first playback after a boot got the stock colour; player-tested 2026-12-07)
+[ -f $D/subs.sh ] && run "subs lib" "subtitles (liblp)" sh $D/subs.sh lib
 [ -f $D/dvhook.sh ] && run dvhook "Dolby Vision MKV/MP4" sh $D/dvhook.sh on   # MKV Dolby Vision signalling (liblp)
 [ -f $D/p7kel.sh ] && run p7kel "profile 7 decoder" sh $D/p7kel.sh on     # profile 7 decoder fixes (kernel)
 [ -f $D/bgfix.sh ] && run bgfix "black bars" sh $D/bgfix.sh on            # black letterbox bars in Dolby Vision (kernel)
@@ -127,12 +145,12 @@ HVCC=   # MKVs whose hvcC has no VPS/SPS/PPS (kernel); DV is signalled for them 
 [ -f $D/hdr10p.sh ] && run hdr10p "HDR10+" sh $D/hdr10p.sh on              # HDR10+ lost at keyframes (kernel)
 [ -f $D/audedid.sh ] && [ "$(opt audio_edid_override)" = on ] && run audedid "audio EDID override" sh $D/audedid.sh on
 lp_opts
+# ===== LATE group =====
 if [ -f $D/uopfree.sh ] && [ "$(opt uop_free)" = on ]; then   # remote keys where a disc prohibits them
   a=$(uopf); if [ -n "$a" ]; then log "uopfree: off ($a is installed)"; else run uopfree "UOP Free" sh $D/uopfree.sh on; fi
 fi
 [ -f $D/isomusic.sh ] && run isomusic "ISO under Music" sh $D/isomusic.sh on   # ISO files in the Music lists too (jailbreak programs)
 [ -f $D/bdpaudec.db ] && log "audio: /res/bdpaudec.db -> $(ls -l /res/bdpaudec.db 2>/dev/null | sed 's/.*-> //')"   # set by the wrapper
-[ -f $D/subs.sh ] && run subs "subtitles" sh $D/subs.sh                   # improved subtitles
 [ -f $D/fpage.sh ] && run menu "factory menu" sh $D/fpage.sh on           # factory menu shortcut
 if [ -f $D/dlnaiso.sh ]; then                                             # DLNA disc images (server + player hook)
   if [ "$(opt dlna_iso)" = off ]; then log "dlnaiso: off (dlna_iso = off)"

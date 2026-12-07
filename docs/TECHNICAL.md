@@ -1631,9 +1631,20 @@ pointers. The Setup > Extras page keeps the absolute addresses of the Dolby Visi
 `/dev/null` and its own script in `/tmp`, cwd `/`; nothing of ours may hold `/mnt/ubi_boot` while the player is
 switched off). Every second it compares liblp's maps line and the splitter's address in `/proc/modules`; on a change
 it runs `dvmkv.sh relp` (output appended to `dvmkv.log`): liblp gone -> `xtmenu.sh live`; liblp back -> wait for the
+`subs.sh lib` first (the liblp half only: palette mirror and edge width; the program half stays in RAM), then the
 splitter module (10 s), `hvccfix`/`ftrfix`/`mp4elfix on`, `dvhook.sh on`, `lp_opts` (the same function the boot uses:
-dv off, 25p, hvcC, HDR10+ options, language list, forced subtitles), `subs.sh` (it now patches the program's and
-liblp's halves of the colour tables separately), `xtmenu.sh live`. About 8-10 s after the disc stops.
+dv off, 25p, hvcC, HDR10+ options, language list, forced subtitles), `xtmenu.sh live`. About 8-10 s after the disc stops.
+
+**Boot order.** `dvmkv.sh` runs its parts in three groups. EARLY, as soon as the player process exists: `smbbr.sh`,
+`vidopt.sh apply`, `subs.sh prog` (the program's colour + outline preview tables, glyph flags, outline row; no wait
+for liblp). LIB, once liblp.so is mapped ("player ready"): `subs.sh lib` first, then `dvhook.sh`, the kernel module
+fixes, `lp_opts`. LATE: UOP Free, ISO under Music, factory menu, DLNA ISO, Setup page, external subtitles, Auto
+Region, boot message, watcher, extras. A playback takes its subtitle colour from liblp's palette mirror when it starts
+and keeps it to the end: with `subs.sh` at the end of the liblp parts (~30 s after power-on, the player accepts the
+first play at ~26-31 s), the first playback after a boot could show the stock colour until it was played again or the
+colour was chosen again in the menu. `subs.sh lib` now runs ~0.3 s after "player ready" (~10 s). `subs.sh prog` waits
+up to 5 s for stock or patched content, then skips as before; `subs.sh` without an argument does both halves, as in
+older versions.
 
 **Boot debugging.** With `$D/bootdebug` present, `dvmkv.sh` writes every log line also to `boot.log` (synced at once,
 a `start` line before each part; the previous boot in `boot.log.1`) and runs `/tmp/oppodv-bootmon.sh` for 180 s:

@@ -1,5 +1,5 @@
 #!/bin/sh
-# oppo-dv-mkv: improved subtitles (RAM patch, applied at every boot by dvmkv.sh). usage: sh subs.sh [check]
+# oppo-dv-mkv: improved subtitles (RAM patch, applied at every boot by dvmkv.sh). usage: sh subs.sh [prog|lib|check]
 #  - anti-aliased glyphs without hinting (stock: 1-bit monochrome = jagged edges and fringing)
 #  - outline (edge) width 2 instead of 1, and a black outline option
 #  - grey text colours (slots 9, 11 and the whole 4th row) for dimmer subtitles on HDR / Dolby Vision
@@ -9,10 +9,15 @@
 # layout is chosen by md5 fingerprints of the two patched functions in the running program file, and each place is
 # checked (original or already patched) before it is written; anything else is skipped untouched.
 # "check" only reports whether the running player program is supported.
+# Two halves, also run on their own (dvmkv.sh): "prog" = the program's memory only (colour + preview tables, glyph flags,
+# outline row): no wait for liblp.so, so it can run as soon as the player has started, before the player builds its
+# subtitle style from the colour table (patched later, the stock colour is used until the colour is chosen again).
+# "lib" = the liblp.so half (palette mirror, edge width): after liblp is loaded, and again each time the player loads
+# it anew. No argument = both, as before.
 # Grid is 6x4, slot = row*6+col (0-based). bdpprog.1 ARGB table (drives the rendered colour), outline preview table
 # right after it; liblp.so RGBA palette mirror, entries 10..33 (liblp.so is identical in every v65 firmware).
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
-CMD=$1; PROC=${OPPODV_PROC:-/proc}; LIBLP=${OPPODV_LIBLP:-/usr/local/lib/liblp.so}
+CMD=$1; DOP=1; DOL=1; case $CMD in prog) DOL=;; lib) DOP=;; esac; PROC=${OPPODV_PROC:-/proc}; LIBLP=${OPPODV_LIBLP:-/usr/local/lib/liblp.so}
 LIB_MD5=e39b358c5b0948933f49fd3099f81114
 PATCH="9:a0a0a0 11:686868 18:c8c8c8 19:b4b4b4 20:a0a0a0 21:888888 22:686868 23:484848"
 PREV="b4b4b4 a0a0a0 888888 686868 484848 000000"   # outline preview colours (the outline option row)
@@ -33,8 +38,9 @@ US 0x4c3c54:1904:2b7c1959abd793af3b8479b80d230d6b 0x8d2550:240:f28a1d6ea4d04f1af
 CXUHD 0x4b859c:1904:2956edf1c52258d295ca41134a31af4b 0x8b9e10:240:b66af797c68525023b7c441fc2853996 0x120a6fc:120:63cc6a36c41b4c501be18f3c5d5d6a5e 0x12126fc 0x4c0924 0x8c1e7c   # CXUHD"
 log(){ echo "$*"; }
 [ "$(md5sum $LIBLP | cut -d' ' -f1)" = $LIB_MD5 ] || { log "liblp.so md5 mismatch, subtitle patches skipped"; exit 1; }
-n=0; while :; do
+n=0; while :; do   # "prog": the player is enough; otherwise also liblp.so in its memory
   P=${OPPODV_PID:-$(ps 2>/dev/null | awk '$4 ~ /(^|\/)bdpprog\.1$/{print $1; exit}')}
+  [ -n "$P" ] && [ -z "$DOL" ] && [ -r $PROC/$P/mem ] && break
   [ -n "$P" ] && B=$(grep liblp.so $PROC/$P/maps | awk '$2=="r-xp"{split($1,a,"-"); print a[1]; exit}')
   [ -n "$B" ] && break
   n=$((n+1)); [ $n -gt 120 ] && { log "player not found"; exit 1; }; sleep 1
@@ -53,14 +59,23 @@ if [ -z "$LAY" ]; then log "the running player program (md5 $(md5sum $X | cut -d
 rd(){ dd if=$M bs=1 skip=$1 count=$2 2>/dev/null | hexdump -v -e "$2/1 \"%02x\""; }
 md(){ dd if=$M bs=1 skip=$1 count=$2 2>/dev/null | md5sum | cut -d' ' -f1; }
 # Colours: bdpprog ARGB table + preview table, liblp RGBA palette mirror. Written only over the stock values.
-L=$((0x$B + 0x6aa790)); t=$(md $COL 120); lt=$(md $((L + 40)) 96)
 # The two halves separately: the player unloads liblp.so while a disc plays and loads a stock copy afterwards (dvmkv.sh
-# runs this again then), while the program's tables stay patched.
-ts=; ls=
-case $t in "${TAB_MD5%% *}") ts=1;; "${TAB_MD5#* }") ;; *) t=bad;; esac
-case $lt in "${LIB_TAB_MD5%% *}") ls=1;; "${LIB_TAB_MD5#* }") ;; *) lt=bad;; esac
-if [ "$t" = bad ] || [ "$lt" = bad ]; then log "colour tables: unexpected content ($t $lt), skipped"
-elif [ -z "$ts$ls" ]; then log "layout $LAY, pid=$P: colours already patched"
+# runs "lib" again then), while the program's tables stay patched.
+ts=; ls=; t=; lt=
+if [ -n "$DOP" ]; then
+  t=$(md $COL 120)
+  # "prog" right after the player has started: its table (file-backed .data) normally holds the stock values at once;
+  # should it not be readable yet, a few seconds at most, then the check below decides as always
+  [ -z "$DOL" ] && { n=0; while [ $n -lt 5 ]; do case $t in "${TAB_MD5%% *}"|"${TAB_MD5#* }") break;; esac
+    sleep 1; n=$((n+1)); t=$(md $COL 120); done; }
+  case $t in "${TAB_MD5%% *}") ts=1;; "${TAB_MD5#* }") ;; *) t=bad;; esac
+fi
+if [ -n "$DOL" ]; then
+  L=$((0x$B + 0x6aa790)); lt=$(md $((L + 40)) 96)
+  case $lt in "${LIB_TAB_MD5%% *}") ls=1;; "${LIB_TAB_MD5#* }") ;; *) lt=bad;; esac
+fi
+if [ "$t" = bad ] || [ "$lt" = bad ]; then log "colour tables: unexpected content ($t${t:+${lt:+ }}$lt), skipped"
+elif [ -z "$ts$ls" ]; then log "layout $LAY, pid=$P: $([ -z "$DOL" ] && echo "program ")$([ -z "$DOP" ] && echo "liblp ")colours already patched"
 else
   for e in $PATCH; do
     i=${e%%:*}; c=${e#*:}; r=${c%????}; g=${c#??}; g=${g%??}; b=${c#????}
@@ -71,6 +86,7 @@ else
     printf "\xff\x$(echo $c|cut -c1-2)\x$(echo $c|cut -c3-4)\x$(echo $c|cut -c5-6)" | dd of=$M bs=1 seek=$((COL + 0x60 + 4*i)) conv=notrunc 2>/dev/null; i=$((i+1)); done; }
   log "layout $LAY, pid=$P patched ($([ -n "$ts" ] && echo "program ")$([ -n "$ls" ] && echo liblp)): $PATCH"
 fi
+if [ -n "$DOP" ]; then
 # Anti-aliased glyphs: FT_Load_Char flags 0x1004 (RENDER|MONOCHROME) -> 6 (RENDER|NO_HINTING)
 cur=$(rd $AA 4)
 if [ "$cur" = 042001e3 ]; then printf '\x06\x20\xa0\xe3' | dd of=$M bs=1 seek=$AA conv=notrunc 2>/dev/null; log "antialias+nohinting on"
@@ -81,6 +97,8 @@ cur=$(rd $OUT 2)
 if [ "$cur" = 1c33 ]; then printf '\x1d\x33' | dd of=$M bs=1 seek=$OUT conv=notrunc 2>/dev/null; log "outline shift on"
 elif [ "$cur" = 1d33 ]; then log "outline shift already on"
 else log "outline shift: unexpected $cur, skipped"; fi
+fi
+[ -n "$DOL" ] || exit 0
 # Outline (edge) width 2 in liblp mrSpsRenderTextOnSurf (stock 1)
 S=$((0x$B + 0x584998)); MU=$((0x$B + 0x584ad8))
 cur=$(rd $S 20); cm=$(rd $MU 4)
