@@ -1445,6 +1445,12 @@ EDID has the HDR10+ block and HDR Setting is Auto.
 - **Keyframes (`hdr10p.sh`):** `i4VDecH265SPSPsr` sets the type to 1 (HDR10) at every PQ SPS unless it is 2 (Dolby Vision) or 3. With SEI
   before VPS / SPS / PPS (AUD CLL MDCV T35 VPS SPS PPS) every keyframe became HDR10: VSIF off, SDR / HDR10 packet, on again. 0x7eb22ea4
   `strne` -> `strlo` (only 0 and 1 are set to 1).
+- **Mastering display SEI after the HDR10+ SEI (`hdr10p.sh`, v2.4.5):** `i4VDecH265SEIPsr`, payload 137 branch: for a type other
+  than 2 / 3 it sets the type to 1 when the transfer is PQ (+0x65044, bic 2 == 0x10), also when the T.35 SEI of the same
+  picture came first (AUD T35 MDCV CLL VPS SPS PPS ... IDR, seen in HDR10+ profile B releases): the keyframe went out as HDR10,
+  the TV re-synced every 2-3 s (stutter). 0x7eb26564..0x7eb26570 (ldr / ldr / bic / cmp) get condition LO: they run only
+  after `cmp type, #2` said 0 or 1, so for type 4 the flags stay NE and `moveq` / `streq` are skipped; the mastering flags
+  (+0x65048/9) are still set. Checked on a Hisense: the TV's picture format events at each keyframe are gone.
 
 ## Part 11: audio EDID override (`audedid.sh`, v2.3.0)
 
