@@ -415,8 +415,11 @@ if [ -f $OS ]; then
       END { for (k in il) if (!(k in seen)) { print il[k]; print "kept " k " " i[k] > R } }' $OS > $OPN \
       && [ -s $OPN ] && put $OPN $D/options.txt || { rm -f $OPN $OPR; fail "writing $D/options.txt"; }
     rm -f $OPN
-    OPK=$(awk '$1 == "kept" {printf "%s%s %s", n++ ? ", " : "", $2, $3}' $OPR 2>/dev/null)
-    OPC=$(awk '$1 == "changed" {printf "%s%s %s", n++ ? ", " : "", $2, $3}' $OPR 2>/dev/null); rm -f $OPR
+    # $OPR exists only when an option was kept or changed: the player's gawk aborts on a missing file (bash then
+    # prints a bare "Aborted" line), so it is read only when it is there
+    OPK=; OPC=
+    [ -s $OPR ] && OPK=$(awk '$1 == "kept" {printf "%s%s %s", n++ ? ", " : "", $2, $3}' $OPR 2>/dev/null)
+    [ -s $OPR ] && OPC=$(awk '$1 == "changed" {printf "%s%s %s", n++ ? ", " : "", $2, $3}' $OPR 2>/dev/null); rm -f $OPR
     [ -n "$OPK$OPC" ] && echo "  options: ${OPK:+kept from the player: $OPK}${OPK:+${OPC:+; }}${OPC:+changed by the stick file: $OPC}"
   else put $OS $D/options.txt || fail "writing $D/options.txt"; fi
   v(){ x=$(tr -d '\r' < $D/options.txt | grep -v '^[[:space:]]*#' | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z); echo ${x:-${2:-stock}}; }
