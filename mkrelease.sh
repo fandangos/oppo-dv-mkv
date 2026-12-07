@@ -31,6 +31,7 @@ mk(){  # $1 = zip name, $2 = parts (any of dv, subs, menu), $3 = flag file (UNIN
     cp src/subtitles/font.bin.gz src/subtitles/font_sub.patch $P/;; esac
   case "$2" in *menu*) cp src/factory-menu/fpage.sh $P/;; esac
   [ -z "$3" ] && cp installer/oppo-dv-mkv-options.txt $P/options.default   # the release values: install.sh keeps the player's settings
+  [ -z "$3" ] && case "$2" in *dv*) cp installer/oppo-dv-mkv-languages.txt $P/languages.default;; esac   # same for the language list
   (cd $P && md5sum * > MD5SUMS)
   case "$3" in
     UNINSTALL) echo "Presence of this file makes install.sh UNINSTALL oppo-dv-mkv." > $T/AutoScript/UNINSTALL;;

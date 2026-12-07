@@ -19,6 +19,7 @@
 # zh-Hant / zh-TW / zh-HK). CHI = Chinese tracks without that tag.
 # Lines starting with # are ignored. With no language listed, the player keeps its own choice (the first tracks).
 # After editing, put this file next to the AutoScript folder on the USB stick and run the installer again.
+# An install with no language listed here keeps the list already on the player. Write NONE to clear it.
 #
 # Your languages (one per line, below this comment):
 
