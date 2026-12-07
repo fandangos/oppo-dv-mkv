@@ -42,13 +42,15 @@ exec >>$L 2>&1
 mkdir ${OPPODV_LOCK:-/tmp/oppo-dv-mkv.lock} 2>/dev/null || { echo "=== installer already started during this boot, not again"; exit 0; }
 echo "=== oppo-dv-mkv $VERSION installer, $(date), uptime $(cut -d' ' -f1 /proc/uptime)s"
 # result file: one line per part, written at the end of every run (also on failure). *_R: the part's result
-DV_R=; SUBS_R=; MENU_R=; HEAD=
+DV_R=; SUBS_R=; MENU_R=; HEAD=; NOEFF=; NOPAGE=
 line(){ [ -n "$1" ] && echo "${2:-not installed}" || echo "not in this zip"; }
 result(){
   { echo "oppo-dv-mkv $VERSION - $HEAD"
     echo "Dolby Vision MKV fix:   $(line "$IN_DV" "$DV_R")"
     echo "Subtitle improvements:  $(line "$IN_SUBS" "$SUBS_R")"
     echo "Factory menu shortcut:  $(line "$IN_MENU" "$MENU_R")"
+    [ -n "$NOPAGE" ] && echo "Options: $NOPAGE"
+    [ -n "$NOEFF" ] && echo "Options with no effect on this player program (their part cannot run here): $NOEFF"
     echo "Details: oppo-dv-mkv.log (same folder)."; } > $R; sync; }
 fail(){ echo "FAILED: $*"; [ -n "$WROTE" ] && echo "The boot wrapper was not (re)activated; the player keeps its previous behaviour." || echo "Nothing was changed."
   HEAD="FAILED: $*"; [ -n "$WROTE" ] || HEAD="${HEAD%.}. Nothing was changed."
@@ -92,6 +94,8 @@ SCHECK=${OPPODV_SCHECK:-sh $S/oppo-dv-mkv/subs.sh check}
 ICHECK=${OPPODV_ICHECK:-sh $S/oppo-dv-mkv/dmrhook.sh check}  # DLNA disc images (DV part, only where the player program has the jailbreak's ISO player)
 BMCHECK=${OPPODV_BMCHECK:-sh $S/oppo-dv-mkv/bootmsg.sh check} # boot message (every part; RU 65-0131 program family)
 PGCHECK=${OPPODV_PGCHECK:-sh $S/oppo-dv-mkv/xtmenu.sh check}  # Setup > Extras page (DV part; RU 65-0131 program family)
+BRCHECK=${OPPODV_BRCHECK:-sh $S/oppo-dv-mkv/bdregion.sh check} # Auto Region (option bd_region; only for the options warning)
+UFCHECK=${OPPODV_UFCHECK:-sh $S/oppo-dv-mkv/uopfree.sh check}  # UOP Free (option uop_free; only for the options warning)
 NCHECK=${OPPODV_NCHECK:-sh $S/oppo-dv-mkv/smbbr.sh check}   # SMB2/SMB3 in the Network menu (DV part; no player program code)
 MCHECK=${OPPODV_MCHECK:-sh $S/oppo-dv-mkv/fpage.sh check}
 RUN=$(running)
@@ -151,6 +155,9 @@ if [ -e $S/CHECKONLY ]; then
   [ -f $S/oppo-dv-mkv/dmrhook.sh ] && echo "DLNA ISO:  $(echo ${ICK:-no - needs the Dolby Vision MKV fix})"
   [ -f $S/oppo-dv-mkv/bootmsg.sh ] && echo "boot message: $(echo $BMCK)"
   [ -f $S/oppo-dv-mkv/xtmenu.sh ] && echo "Setup page: $(echo ${PGK:-no - needs the Dolby Vision MKV fix})"
+  [ -f $S/oppo-dv-mkv/xtmenu.sh ] && [ -n "$DV_WHY" -o "$PGK" != supported ] && echo "  (without the Setup page: change options in oppo-dv-mkv-options.txt on the stick and run the installer)"
+  [ -f $S/oppo-dv-mkv/bdregion.sh ] && echo "Auto Region: $(ck $BRCHECK | tr '\n' ' ')"
+  [ -f $S/oppo-dv-mkv/uopfree.sh ] && echo "UOP Free:  $(ck $UFCHECK | tr '\n' ' ')"
   [ -f $S/oppo-dv-mkv/smbbr.sh ] && echo "SMB2/SMB3: $(echo ${NCK:-no - needs the Dolby Vision MKV fix})"
   echo "launcher:  $(m5 $LAUNCHER), starts /mnt/ubi_boot/bdpprog: $(grep -q /mnt/ubi_boot/bdpprog $LAUNCHER 2>/dev/null && echo yes || echo NO)"
   echo "module:    $(grep '^bdpdrv1 ' $MODULES)"
@@ -354,7 +361,10 @@ for p in DV SUBS MENU; do
   else eval "${p}_R=installed"; fi
 done
 [ "$DV_R" = installed ] && { [ -n "$ISO" ] && DV_R="installed (with DLNA disc images" || DV_R="installed (DLNA disc images: not supported on this player program"
-  [ -n "$PAGE" ] && DV_R="$DV_R; Setup > Extras page)" || DV_R="$DV_R; Setup page: not supported on this player program)"; }
+  [ -n "$PAGE" ] && DV_R="$DV_R; Setup > Extras page)" || DV_R="$DV_R; Setup > Extras page: not available on this player program)"; }
+# without the page the options can only be changed from the stick: say how (log and result file)
+[ -n "$DV" ] && [ -z "$PAGE" ] && { NOPAGE="Setup > Extras is not available on this player program. To change an option, edit oppo-dv-mkv-options.txt on the USB stick (next to the AutoScript folder) and run the installer again; the other options set on the player are kept."
+  echo "  $NOPAGE"; }
 # jb_overlay's dark theme brings its own menu images: the subtitle colour squares keep the theme's colours there
 [ -n "$SUBS" ] && [ "$CN" = jb_overlay ] && SUBS_R="installed (with the jb_overlay dark theme the colour squares in the subtitle menu keep the theme's colours)"
 if [ -z "$DV$SUBS$MENU" ] && [ -n "$MENU_NN" ] && [ -z "$IN_DV$IN_SUBS" ]; then
@@ -444,6 +454,22 @@ if [ -f $OS ]; then
   v(){ x=$(tr -d '\r' < $D/options.txt | grep -v '^[[:space:]]*#' | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z); echo ${x:-${2:-stock}}; }
   echo "  options: dv_mkv $(v dv_mkv on), dv_l5 $(v dv_l5 on), forced_subs $(v forced_subs off), native_25p $(v native_25p), menu_refresh $(v menu_refresh), default_language $(v default_language), dlna_iso $(v dlna_iso on), hdr10plus $(v hdr10plus on), dynamic_hdr $(v dynamic_hdr dv), audio_edid_override $(v audio_edid_override off), smb23 $(v smb23 on), boot_message $(v boot_message on), setup_extras $(v setup_extras on), uop_free $(v uop_free off), bd_region $(v bd_region off), ext_subs $(v ext_subs on)"
 elif [ -f $D/options.txt ]; then echo "  $D/options.txt kept (no oppo-dv-mkv-options.txt on the stick)"; fi
+# options that are on while their part cannot run on this player program: say so (log and result file)
+if [ -n "$DV" ] && [ -f $D/options.txt ]; then
+  ov(){ tr -d '\r' < $D/options.txt | grep -v '^[[:space:]]*#' | sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\([A-Za-z0-9_-]*\).*/\1/p" | sed -n '$p' | tr A-Z a-z; }
+  noeff(){ NOEFF="$NOEFF${NOEFF:+, }$1"; }
+  VCK=$(ck $VCHECK)
+  [ "$(ov bd_region)" = on ] && ! ck $BRCHECK >/dev/null && noeff "bd_region (Auto Region)"
+  [ "$(ov uop_free)" = on ] && ! ck $UFCHECK >/dev/null && noeff "uop_free (UOP Free)"
+  [ "$(ov native_25p)" = on ] && echo "$VCK" | grep -q "^25p/30p: not supported" && noeff "native_25p"
+  case $(ov menu_refresh) in ''|stock) ;; *) echo "$VCK" | grep -q "^menu refresh: not supported" && noeff "menu_refresh";; esac
+  case $(ov default_language) in ''|stock) ;; *) echo "$VCK" | grep -q "^default language: not supported" && noeff "default_language";; esac
+  [ -z "$ISO" ] && [ "$(ov dlna_iso)" != off ] && noeff "dlna_iso (DLNA disc images)"
+  [ -z "$SMB" ] && [ "$(ov smb23)" != off ] && noeff "smb23 (SMB2/SMB3)"
+  [ -z "$BMSG" ] && [ "$(ov boot_message)" != off ] && noeff "boot_message"
+  [ -z "$PAGE" ] && [ "$(ov ext_subs)" != off ] && noeff "ext_subs (external subtitles)"
+  [ -n "$NOEFF" ] && echo "  options with no effect on this player program (their part cannot run here): $NOEFF"
+fi
 [ -z "$MENU" ] && [ -e $D/fpage.sh ] && rm -f $D/fpage.sh && echo "  factory menu shortcut not installed now: older copy removed"
 if [ -n "$SUBS" ]; then
   # subtitle menu squares: rebuild image_bdp83.bin from the player's own file + our 8 colour squares
