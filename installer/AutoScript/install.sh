@@ -13,7 +13,7 @@
 #                                       ftrfix.sh, mp4elfix.sh, alacdec.bin, bdpaudec.db, vidopt.sh, isomusic.sh, dlnaiso, dlnaiso.sh, smbbr, smbbr.sh, hdr10p.sh, audedid.sh,
 #                                       dmrhook.sh, dmrhook.bin, xtmenu.sh, xtload.bin, xtmenu.bin (Dolby Vision MKV fix),
 #                                       bootmsg.sh, bootmsg.bin (all), subs.sh,
-#                                       image_bdp83.bin, font.bin (subtitles), fpage.sh (factory menu), languages.txt (MP4/MKV language list, from
+#                                       image_bdp83.bin, font.bin, font_sub.bin (subtitles), fpage.sh (factory menu), languages.txt (MP4/MKV language list, from
 #                                       oppo-dv-mkv-languages.txt on the stick), options.txt (video options, from
 #                                       oppo-dv-mkv-options.txt on the stick). RAM patches applied at every boot.
 # Nothing in the firmware itself is modified. Log: oppo-dv-mkv.log in the root of the USB stick.
@@ -36,6 +36,7 @@ SQUARES="09 11 18 19 20 21 22 23"
 RESORIG=${OPPODV_RESORIG:-/mnt/rootfs_normal/res/image_bdp83.bin}
 DBORIG=${OPPODV_DBORIG:-/mnt/rootfs_normal/res/bdpaudec.db}   # audio DSP decoders (stock v65: 0abee82b...)
 FONTORIG=${OPPODV_FONTORIG:-/mnt/rootfs_normal/res/font.bin}  # subtitle / menu font (stock v65: dbc31c6c...)
+FONTSUBORIG=${OPPODV_FONTSUBORIG:-/mnt/rootfs_normal/res/font_sub.bin}  # the same with a Chinese menu (stock v65: f67fafba...)
 exec >>$L 2>&1
 # once per boot: some players start AutoScript twice (e.g. with a second USB disk); two runs must not overlap
 mkdir ${OPPODV_LOCK:-/tmp/oppo-dv-mkv.lock} 2>/dev/null || { echo "=== installer already started during this boot, not again"; exit 0; }
@@ -356,7 +357,7 @@ if [ -z "$DV$SUBS$MENU" ] && [ -n "$MENU_NN" ] && [ -z "$IN_DV$IN_SUBS" ]; then
 fi
 [ -n "$DV$SUBS$MENU" ] || fail "none of the parts in this zip can be installed safely on this player"
 FILES="dvmkv.sh${BMSG:+ bootmsg.sh bootmsg.bin}${DV:+ dvhook.sh p7kel.sh bgfix.sh sarfix.sh arflag.sh dvexit.sh dvcm.sh hvccfix.sh ftrfix.sh mp4elfix.sh hdr10p.sh audedid.sh uopfree.sh bdregion.sh bdhook.bin bdhook.sym bdregiond bdregion bdhdmv bdcallgraph alacdec.bin vidopt.sh isomusic.sh}${ISO:+ dlnaiso dlnaiso.sh dmrhook.sh dmrhook.bin}${SMB:+ smbbr smbbr.sh}${PAGE:+ xtmenu.sh xtload.bin xtmenu.bin extsub.sh extsub.bin extmulti.bin}${SUBS:+ subs.sh}${MENU:+ fpage.sh}"
-for f in $FILES bdpprog ${SUBS:+$(for q in $SQUARES; do echo sq$q.png; done) font.bin.gz}; do
+for f in $FILES bdpprog ${SUBS:+$(for q in $SQUARES; do echo sq$q.png; done) font.bin.gz font_sub.patch}; do
   [ -f $S/oppo-dv-mkv/$f ] || fail "missing $f on the stick (unzip the whole release)"
   grep -q " $f\$" $S/oppo-dv-mkv/MD5SUMS && [ "$(m5 $S/oppo-dv-mkv/$f)" = "$(grep " $f\$" $S/oppo-dv-mkv/MD5SUMS | cut -d' ' -f1)" ] \
     || fail "$f on the stick is corrupt (md5 mismatch) - re-copy the release"
@@ -451,8 +452,23 @@ EOT
     [ "$(m5 $I)" = 6b363141da37336f88009ace6dd9a9be ] && mv $I $D/font.bin && sync \
       && echo "  $D/font.bin installed" || { rm -f $I; echo "  subtitle font could not be installed (skipped)"; }
   fi
-elif [ -e $D/subs.sh ] || [ -e $D/image_bdp83.bin ] || [ -e $D/font.bin ]; then
-  rm -f $D/subs.sh $D/image_bdp83.bin $D/font.bin; echo "  subtitle improvements not installed now: older copy removed"
+  # Chinese menu font: the player's font_sub.bin without the stray line the player draws under U+6838 and right of U+735B (a
+  # contour with no area in each); used from the next boot when the menu language is Chinese. Each range = new bytes
+  # from font_sub.patch (src/subtitles/mkfontsub.py), in this order
+  if [ "$(m5 $FONTSUBORIG)" != f67fafbadd186fd7fd7f4b7420267c03 ]; then rm -f $D/font_sub.bin; echo "  Chinese menu font: unexpected original file (skipped)"
+  elif [ "$(m5 $D/font_sub.bin)" = d9bb82591d142f9e8344b290a6673500 ]; then echo "  $D/font_sub.bin up to date"
+  else
+    I=$D/font_sub.bin.tmp; PO=0
+    if cp $FONTSUBORIG $I; then
+      for e in 2200800:340 3203944:480 156:4 336:4; do
+        dd if=$S/oppo-dv-mkv/font_sub.patch of=$I bs=1 skip=$PO seek=${e%:*} count=${e#*:} conv=notrunc 2>/dev/null; PO=$((PO + ${e#*:}))
+      done
+    fi
+    sync; [ "$(m5 $I)" = d9bb82591d142f9e8344b290a6673500 ] && mv $I $D/font_sub.bin && sync \
+      && echo "  $D/font_sub.bin built" || { rm -f $I; echo "  Chinese menu font could not be built (skipped)"; }
+  fi
+elif [ -e $D/subs.sh ] || [ -e $D/image_bdp83.bin ] || [ -e $D/font.bin ] || [ -e $D/font_sub.bin ]; then
+  rm -f $D/subs.sh $D/image_bdp83.bin $D/font.bin $D/font_sub.bin; echo "  subtitle improvements not installed now: older copy removed"
 fi
 rm -f $D/disable $D/bootcount
 if [ -n "$CHAIN" ] && ! ours; then   # keep the jb_overlay boot script; our wrapper runs it instead of the player
