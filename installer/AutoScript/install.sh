@@ -384,6 +384,7 @@ for f in $FILES bdpprog ${SUBS:+$(for q in $SQUARES; do echo sq$q.png; done) fon
 done
 waitload
 WROTE=1; mkdir -p $D || fail "cannot create $D"
+[ -e $D/edid.sh ] && rm -f $D/edid.sh && echo "  $D/edid.sh removed (left over from a test build; nothing runs it)"
 put(){  # atomic copy: $1 source, $2 destination
   [ "$(m5 $1)" = "$(m5 $2)" ] && { echo "  $2 up to date"; return 0; }
   cp $1 $2.tmp && chmod 755 $2.tmp && sync && [ "$(m5 $2.tmp)" = "$(m5 $1)" ] && mv $2.tmp $2 && sync || return 1

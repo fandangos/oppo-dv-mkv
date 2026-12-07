@@ -844,7 +844,7 @@ it privately.
    NOW"** and restarts a few seconds later (since v2.4.3). The stick can stay in: the installer renames
    `AutoScript/AutoScript.TSS` to `AutoScript.TSS.done`, so it does not run again at the next boot. To run the same
    zip again, copy it to the stick again (or rename the file back).
-   Since the next release the player mutes itself right before this restart: up to v2.4.4 the TV or receiver
+   Since v2.4.5 the player mutes itself right before this restart: up to v2.4.4 the TV or receiver
    could give a loud buzz or beep. The sound is back after the restart.
    - If the player cannot restart by itself (or with versions before v2.4.3), the message reads **1. REMOVE THE USB
      STICK / 2. UNPLUG THE POWER CABLE FOR 10 SECONDS (THE POWER BUTTON IS NOT ENOUGH)**. Do that: the power button
@@ -2158,6 +2158,32 @@ requests.
 
 ## Changelog
 
+- **v2.4.5-beta: iPhone .MOV files, HDR10+ stutter with profile B files, a quiet restart after the install, the
+  language list kept on update, the subtitle colour right after power-on, Chinese 核.** A beta: tested on one player
+  (RU).
+  - **iPhone HEVC .MOV files stayed at "loading 50%"** (#31): the player's MOV reader looped forever on the four zero
+    bytes that iPhones write at the end of the video description (stock firmware too). They play now.
+  - **HDR10+ stuttered every 2-3 seconds with some files** (HDR10+ profile B releases): when a keyframe carried the
+    HDR10+ data before the mastering display data, the player sent that keyframe as HDR10, so the TV switched HDR10+
+    off and on again. It stays HDR10+ now (`hdr10p.sh`).
+  - **No loud buzz or beep at the restart after an install:** the player mutes itself right before it restarts; the
+    sound is back after the restart.
+  - **An update keeps the language list:** the empty `oppo-dv-mkv-languages.txt` in every zip replaced the list on
+    the player. Now the list is replaced only when the file on the stick has languages in it; a line `NONE` clears it.
+  - **Subtitle colour on the first playback after power-on:** a file started within about 30 seconds of power-on
+    could show the stock colour instead of the chosen one until it was played again. The subtitle colours are now
+    applied about 10 seconds after power-on, before the first playback can start.
+  - **Chinese menu language: 核 had an extra short stroke** under its bottom right (also a line beside 獛), in menus
+    and subtitles. The player's own Chinese font draws a stray line there; the installer fixes the two characters in
+    a copy of it.
+  - **Players without the Setup > Extras page** (every program outside the RU 65-0131 family): the result file and
+    the log now say how to change the options (the options file on the stick), and list the options that are on but
+    cannot work on that player program. The README has a table of which parts run on which player program.
+  - Installer: two stray "Aborted" lines are gone from the log; a check zip run right after power-on waits until the
+    installed version has finished loading, so it no longer reports working parts as off; a left-over `edid.sh` from a
+    test build is removed.
+  - Updating adds `font_sub.bin` (the Chinese menu font, built from the player's own) and replaces the boot wrapper,
+    `dvmkv.sh`, `dvhook.sh`, `subs.sh` and `hdr10p.sh`.
 - **v2.4.4-beta: MKV with PGS and an external .srt no longer stops, updates keep your settings, MP4 Atmos names,
   disc-image subtitles after a title change.** A beta: tested on one player (RU).
   - **MKV with PGS subtitles and a second subtitle stopped after some minutes** (#27): with an external .srt next to
