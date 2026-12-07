@@ -182,6 +182,15 @@ for va, w in ((0x584f44, 0xe3540003), (0x584f50, 0xe3a04003), (0x585ae0, 0xe3a01
     code.append((va, struct.pack('<I', w), struct.pack('<I', w + 1)))                         # cmp / mov #3 -> #4
 for va, w in ((0x584f7c, 0xe3a0003c), (0x584ff0, 0xe3a0203c)):
     code.append((va, struct.pack('<I', w), struct.pack('<I', w - 0x3c + 0x50)))               # 0x3c -> 0x50 bytes
+# iPhone HEVC .MOV hung at "loading 50%" (issue #31, stock too): CLpMp4Parser::vMP4STSDHandle walks the boxes in an
+# hvc1/hev1/hevc/dvhe sample entry with "next = offset + size" and no size check; Apple's writer ends the list with 4
+# zero bytes (a size-0 terminator after colr), so the loop never moved. Load the size as one word (+ rev) and leave
+# through the stock end-of-stsd exit (0x42c828) when it is below 8; boxes of a normal entry take the stock path.
+for va, o, n in ((0x42bb78, 0xe5dd311b, 0xe59d1118), (0x42bb7c, 0xe5dd1118, 0xe59d211c),   # ldrb x2 -> ldr size; ldr type
+                 (0x42bb80, 0xe59d211c, 0xe6bf1f31), (0x42bb84, 0xe1831c01, 0xe3510008),   # ldr type -> rev; orr -> cmp #8
+                 (0x42bb88, 0xe5dd3119, 0x3a000326), (0x42bb8c, 0xe1811803, 0xe1a00000),   # ldrb -> blo 0x42c828; orr -> nop
+                 (0x42bb90, 0xe5dd311a, 0xe1a00000), (0x42bb94, 0xe1811403, 0xe1a00000)):  # ldrb, orr -> nop
+    code.append((va, struct.pack('<I', o), struct.pack('<I', n)))
 # data sites, absolute addresses (runtime base + VA): (word VA, accepted original VAs, new VA)
 data = [(0x6ee3a4, [0x402628], syms2['m_moov']),             # MP4 box dispatch table: moov handler
         (0x6de654, [0x3e05a8], syms2['m_chgsp']),
