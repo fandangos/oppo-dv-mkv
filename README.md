@@ -432,7 +432,9 @@ does. Your current settings are not changed by installing; the option only chang
 
 The [options](#video-options) can be changed on the player: **Setup > Extras**, a new category between Network
 Setup and Exit, works like Oppo's own pages. OK (or right) enters the page, OK on a row opens its list (the dot marks
-the current value), OK on a value saves it, left goes back.
+the current value), OK on a value saves it, left goes back. The page exists on the RU 65-0131 player program and its
+jailbreak copies only (see [Parts per player program](#parts-per-player-program)); elsewhere change the options in
+`oppo-dv-mkv-options.txt` on the USB stick and run the installer again.
 
 ![The Extras page in the player's Setup menu](docs/images/setup-extras.png)
 
@@ -747,6 +749,26 @@ writes why.
 | Any of the above with **jb_overlay** (themes) | Dolby Vision fix: chains to the overlay. Subtitle improvements and factory menu: patch the overlay's copy of the player program (jb_overlay V3 runs the RU program), **untested on a player**; with the dark theme the subtitle menu squares keep the theme's colours |
 | Other jailbreaks on v65 firmware (other regions or variants) | Dolby Vision fix should work if the check passes (it then reports the driver's data offset); **untested**, at your own risk. Subtitle improvements and factory menu: installed when the program matches one of the known layouts (RU, EU, AU, CN, TW, JP, US, CXUHD), otherwise skipped |
 | Any other firmware version (for example v60), stock firmware, UDP-205 | not supported: the installer refuses |
+
+### Parts per player program
+
+Some parts patch the player program, which differs per region. The installer checks each part on the program that
+is running and leaves out what cannot run there. The table shows which program has which part. It comes from an
+offline check of each part's code places in every program listed in `src/porting/builds.txt` (the Dolby Vision
+fix, subtitles and factory menu are in the table above). A ✅ means the part is
+installed and runs. A ❓ means the code places match but the part was never tried on a player of that region, and it
+also needs the jailbreak's extra code segment.
+
+| Part (option) | RU 65-0131 family: RU, USA jailbreak, jb_overlay V3 | EU, CN, TW, AU | JP, US | Cambridge CXUHD |
+|---|---|---|---|---|
+| Setup > Extras page (`setup_extras`) | ✅ | — | — | — |
+| Auto Region (`bd_region`) | ✅ | ❓ | — | — |
+| UOP Free (`uop_free`) | ✅ | ❓ | ❓ | — |
+| Boot message (`boot_message`), DLNA disc images (`dlna_iso`), external subtitles (`ext_subs`) | ✅ | — | — | — |
+
+**Without the Extras page**, change the options in `oppo-dv-mkv-options.txt` on the USB stick and run the installer
+again; the options set on the player before are kept (see [Video options](#video-options)). The installer says so in
+`oppo-dv-mkv-result.txt`, and it lists the options that are on but have no effect on that player program.
 
 ### Checking a player without installing anything
 

@@ -143,6 +143,8 @@ fi
 if [ -f $D/xtmenu.sh ]; then
   if [ "$(opt setup_extras)" = off ]; then log "xtmenu: off (setup_extras = off)"
   else run xtmenu "Setup page" sh $D/xtmenu.sh on "$VERSION"; fi
+elif [ -f $D/dvhook.sh ]; then   # the installer leaves the page out where the player program has no place for it
+  log "xtmenu: Setup > Extras not available on this player program; options: edit oppo-dv-mkv-options.txt on the USB stick and run the installer again"
 fi
 # external subtitles of disc images / Blu-ray folders: tags, LF line ends, several files (Title.en.srt ...). After
 # the Extras page: the several-files code is mapped through its loader stub.
