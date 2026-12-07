@@ -228,6 +228,9 @@ bigwarn(){
 # is no worse than pulling the plug). If any check fails, or the restart does not happen, the old message (unplug the
 # power cable) is shown. Tests: only with OPPODV_SHUTDOWN (a fake); OPPODV_MOUNT / OPPODV_MOUNTS for the remount.
 SD=${OPPODV_SHUTDOWN:-}; [ -z "$SD" ] && [ -z "$OPPODV_UBI" ] && SD=/sbin/shutdown
+# the player's own MUTE key, pressed right before the restart: a restart soon after boot gave a loud buzz / beep on the
+# TV or receiver; muted it is silent, and the next boot starts unmuted. Tests: OPPODV_CLIPROG (a fake).
+CLI=${OPPODV_CLIPROG:-}; [ -z "$CLI" ] && [ -z "$OPPODV_UBI" ] && CLI=/usr/local/bin/cliprog
 MOUNTS=${OPPODV_MOUNTS:-/proc/mounts}; MNT=${OPPODV_MOUNT:-mount}
 # the stick's device and mount point ("/dev/sda1 /mnt/sda1"): the player's mount has no /etc/mtab, so a remount
 # needs both (with the mount point alone it fails)
@@ -264,7 +267,9 @@ restart(){   # $1 = message title, $2 = installed | removed
       || nope "the result file does not say $2" "$1"
     done_ok $2 || nope "the player's files changed" "$1"
     M=$(stickmnt)
-    echo "  restart ($SD -n -r -t 1 now), uptime $(cut -d' ' -f1 /proc/uptime)s; stick ${M#* } read-only first"; sync
+    mute(){ [ -n "$CLI" ] && [ -x "$CLI" ] && printf "drv.ir.rx.sq 0x6f002\nquit\n" | $CLI >/dev/null 2>&1; }   # MUTE key (toggles)
+    MU=; mute && MU=1 && sleep ${OPPODV_MUTE_WAIT:-3}   # the player takes the key a moment later: restarting at once still buzzed
+    echo "  restart ($SD -n -r -t 1 now), uptime $(cut -d' ' -f1 /proc/uptime)s; ${MU:+player muted first; }stick ${M#* } read-only first"; sync
     exec >/dev/null 2>&1   # the log on the stick is closed from here on
     ro=0; if [ -n "$M" ]; then n=0
       while [ $n -lt 10 ]; do sync; $MNT -o remount,ro $M 2>/dev/null && { ro=1; break; }; sleep 1; n=$((n+1)); done
@@ -272,6 +277,7 @@ restart(){   # $1 = message title, $2 = installed | removed
     sync
     $SD -n -r -t 1 now
     r=$?; [ $ro = 1 ] && $MNT -o remount,rw $M
+    [ -n "$MU" ] && mute   # no restart: sound on again
     exec >>$L 2>&1
     echo "  restart from software did not happen (rc $r)"
     nope "shutdown returned" "$1"

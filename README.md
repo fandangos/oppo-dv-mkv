@@ -817,6 +817,8 @@ it privately.
    NOW"** and restarts a few seconds later (since v2.4.3). The stick can stay in: the installer renames
    `AutoScript/AutoScript.TSS` to `AutoScript.TSS.done`, so it does not run again at the next boot. To run the same
    zip again, copy it to the stick again (or rename the file back).
+   Since the next release the player mutes itself right before this restart: up to v2.4.4 the TV or receiver
+   could give a loud buzz or beep. The sound is back after the restart.
    - If the player cannot restart by itself (or with versions before v2.4.3), the message reads **1. REMOVE THE USB
      STICK / 2. UNPLUG THE POWER CABLE FOR 10 SECONDS (THE POWER BUTTON IS NOT ENOUGH)**. Do that: the power button
      only puts the player in standby, and the old patches stay in memory. Then plug it back in and power it **on**.
