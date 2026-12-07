@@ -387,9 +387,24 @@ if [ -n "$DV" ]; then
   fi
 fi
 if [ -n "$DV" ]; then   # MP4 audio/subtitle language list: oppo-dv-mkv-languages.txt next to the AutoScript folder
-  LS=${S%/*}/oppo-dv-mkv-languages.txt
-  if [ -f $LS ]; then put $LS $D/languages.txt || fail "writing $D/languages.txt"
-    l=$(echo $(tr -d '\r' < $LS | grep -v '^[[:space:]]*#' | awk 'NF{print $1}')); echo "  language list (MP4, MKV): ${l:-none (the player keeps the first tracks)}"
+  # Keep the player's list: the stick file replaces it only when it lists other languages than the file as shipped
+  # (languages.default, compared by the codes, so line ends and comments do not count), or when the player has no list
+  # yet. A line NONE in the stick file clears the list (the file as shipped is installed).
+  LS=${S%/*}/oppo-dv-mkv-languages.txt; LD=$S/oppo-dv-mkv/languages.default
+  lst(){ [ -f "$1" ] && echo $(tr -d '\r' < $1 | grep -v '^[[:space:]]*#' | awk 'NF{print $1}'); }
+  codes(){ lst "$1" | tr a-z A-Z; }
+  if [ -f $LS ]; then
+    lc=$(codes $LS); dc=$(codes $LD)
+    case " $lc " in
+      *" NONE "*)
+        if [ -f $LD ]; then put $LD $D/languages.txt || fail "writing $D/languages.txt"; else rm -f $D/languages.txt; fi
+        echo "  language list (MP4, MKV): cleared (NONE in oppo-dv-mkv-languages.txt)";;
+      *)
+        if [ "$lc" = "$dc" ] && [ -f $D/languages.txt ]; then
+          l=$(lst $D/languages.txt); echo "  language list (MP4, MKV): ${l:-none} kept from the player (oppo-dv-mkv-languages.txt on the stick lists no other languages)"
+        else put $LS $D/languages.txt || fail "writing $D/languages.txt"
+          echo "  language list (MP4, MKV): $(l=$(lst $LS); echo "${l:-none (the player keeps the first tracks)}")"; fi;;
+    esac
   elif [ -f $D/languages.txt ]; then echo "  $D/languages.txt kept (no oppo-dv-mkv-languages.txt on the stick)"; fi
 fi
 # options: video options (vidopt.sh), DV MKV / L5, DLNA disc images, the boot message and the Setup page (dvmkv.sh),

@@ -330,8 +330,9 @@ installer. For a file with more tracks of a kind than the player can use, the tr
 `zh-Hans`, `zh-CN`, `zh-SG` or `zh-Hant`, `zh-TW`, `zh-HK` (MKV `LanguageIETF`, MP4 `elng`). `CHI` means Chinese
 tracks without such a tag.
 
-The menus list the chosen tracks in file order. Running the installer again without the file on the stick keeps your
-list; the file as shipped (no languages) switches the list off. `dvmkv.log` shows `dvhook: language list: en pt`.
+The menus list the chosen tracks in file order. Running the installer again without the file on the stick, or with
+the file as shipped (no languages), keeps your list; a line `NONE` in the file clears it (up to v2.4.4 the file as
+shipped switched the list off, so an update lost it). `dvmkv.log` shows `dvhook: language list: en pt`.
 
 **Starting subtitle of MKV files (v2.2.0).** Setup > Playback Setup > Language > Subtitle Language decides which
 subtitle track an MKV starts on. With a language (English, Spanish ...) the player starts on that language's track,
