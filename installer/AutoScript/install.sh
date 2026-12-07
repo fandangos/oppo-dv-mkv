@@ -102,6 +102,18 @@ if [ -e $U/bdpprog ] && ! ours; then
   else HOOK="$U/bdpprog already exists and belongs to another mod (custom firmware mods?). Not overwriting it."; fi
 fi
 ours && [ -f $PREV ] && CHAIN=1   # an install that already chains
+# The version that is installed now may still be loading at this boot (until ~35-45 s); it starts its parts one by one
+# from $D. Replacing them meanwhile mixed old patches and new scripts ("NOT loaded: hvcC" on screen after an update).
+# Its last step in every release is "sleep 90" (then it marks the boot healthy): wait for that, at most 60 s.
+PSARGS=${OPPODV_PSARGS:-ps ax -o pid,ppid,args}
+loading(){ $PSARGS 2>/dev/null | awk '($3 == "sh" || $3 ~ /\/sh$/) && $4 ~ /\/oppo-dv-mkv\/dvmkv\.sh$/{d[$1] = 1; n = 1}
+  $3 ~ /(^|\/)sleep$/ && $4 == "90"{s[$2] = 1} END{for (p in s) if (p in d) exit 1; exit !n}'; }
+waitload(){ w=0
+  while [ $w -lt ${OPPODV_WAIT:-60} ] && loading; do w=$((w+1)); sleep 1; done
+  [ $w = 0 ] || echo "waited $w s for the installed version to finish loading, uptime $(cut -d' ' -f1 /proc/uptime)s"; }
+# The compatibility report reads the same patch checks: while the installed version is still loading they gave
+# half-loaded results ("compatible (off)" for parts it was about to load). Wait for it first, like an install does.
+[ -e $S/CHECKONLY ] && waitload
 # per-part checks: an empty *_WHY means the part can be installed safely
 DV_WHY=; SUBS_WHY=; MENU_WHY=; DVK=
 if [ "$(m5 $LIBLP)" != $LIBLP_MD5 ]; then
@@ -190,15 +202,7 @@ fi
 grep -q "/mnt/ubi_boot/bdpprog" $LAUNCHER 2>/dev/null || fail "launcher does not start /mnt/ubi_boot/bdpprog - this jailbreak is not supported"
 [ -d $U ] && touch $U/.oppodv && rm -f $U/.oppodv || fail "$U is not writable"
 
-# The version that is installed now may still be loading at this boot (until ~35-45 s); it starts its parts one by one
-# from $D. Replacing them meanwhile mixed old patches and new scripts ("NOT loaded: hvcC" on screen after an update).
-# Its last step in every release is "sleep 90" (then it marks the boot healthy): wait for that, at most 60 s.
-PSARGS=${OPPODV_PSARGS:-ps ax -o pid,ppid,args}
-loading(){ $PSARGS 2>/dev/null | awk '($3 == "sh" || $3 ~ /\/sh$/) && $4 ~ /\/oppo-dv-mkv\/dvmkv\.sh$/{d[$1] = 1; n = 1}
-  $3 ~ /(^|\/)sleep$/ && $4 == "90"{s[$2] = 1} END{for (p in s) if (p in d) exit 1; exit !n}'; }
-waitload(){ w=0
-  while [ $w -lt ${OPPODV_WAIT:-60} ] && loading; do w=$((w+1)); sleep 1; done
-  [ $w = 0 ] || echo "waited $w s for the installed version to finish loading, uptime $(cut -d' ' -f1 /proc/uptime)s"; }
+# (loading / waitload: see above the per-part checks)
 
 # After a successful install or uninstall: a big message on screen until the player is restarted (bigmsg.sh keep, from a
 # copy in /tmp): remove the stick, unplug the player (a restart from software hangs in Oppo's shutdown while anything
