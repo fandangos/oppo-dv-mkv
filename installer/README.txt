@@ -87,7 +87,8 @@ INSTALL
      At boot the player runs AutoScript/install.sh from the stick (takes a second or two).
   3. When the home menu is up the player shows "THE PLAYER RESTARTS BY ITSELF NOW" and restarts a few seconds later
      (since v2.4.3). The stick can stay in: AutoScript/AutoScript.TSS is renamed to AutoScript.TSS.done, so it does
-     not run again (to run it again, copy the zip to the stick again). If it shows "1. REMOVE THE USB STICK /
+     not run again (to run it again, copy the zip to the stick again). The player mutes itself just before the
+     restart (no loud buzz on the TV or receiver); the sound is back after it. If it shows "1. REMOVE THE USB STICK /
      2. UNPLUG THE POWER CABLE FOR 10 SECONDS" instead: do that (the POWER button only puts it in standby), then plug
      it back in and power it ON.
   4. Optional: open oppo-dv-mkv-result.txt in the root of the stick on a PC. First line INSTALLED or FAILED, then one
