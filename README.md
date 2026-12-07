@@ -264,6 +264,7 @@ test files for every case below:
 | External `.srt` in UTF-8 without a BOM (most files) | read in the menu's *Text Subtitle Charset*: garbled | ✅ recognised as UTF-8 |
 | External `.srt` in a code page (Latin 1, Latin 2, Cyrillic), UTF-8 with BOM, UTF-16 | ✅ | ✅ unchanged: a code-page file still follows the *Text Subtitle Charset* setting |
 | Hungarian ő ű Ő Ű, Romanian ș ț, Traditional Chinese (all common characters) | blank | ✅ shown (see the font below) |
+| 核 with a Chinese menu language (subtitles and menus) | an extra short stroke under its bottom right | ✅ drawn right (v2.4.5) |
 | `<font color="...">` and other tags in MKV text tracks | drawn as text | ✅ removed (colours are not used) |
 | `{\an8}` (top of the screen) in MKV SRT and ASS | ignored | ✅ at the top |
 | Italics in MKV ASS (`{\i1}`) and MP4 `tx3g` (style boxes) | lost | ✅ italic, also inside a line |
@@ -282,7 +283,10 @@ improvements* part installs a copy of the player's own font with them added: Hun
 font's own letters, in the same style), Romanian ș ț Ș Ț (shown with a cedilla, ş ţ, as many fonts do) and the
 2,027 everyday Traditional Chinese characters it was missing (Big5 level 1). It is used with every menu language
 except Chinese, Japanese and Russian, which use their own fonts. The installer checks that the player's font is the
-expected one before installing it.
+expected one before installing it. Since v2.4.5 it also fixes two characters of the Chinese menu font (used for menus
+and subtitles when the menu language is Chinese): 核 was drawn with an extra short stroke under its bottom right and
+獛 with a line on its right. The player's own file is copied and those two characters are rewritten; nothing else
+changes.
 
 ## MP4 files (v1.8.0)
 

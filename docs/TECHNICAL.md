@@ -320,6 +320,19 @@ caron (the font's `quoteright` at 0.8, right of the stem's top at ascender / cap
 above them). The original timestamps are kept, so the same inputs give the same file. The boot wrapper swaps it into
 `/res` when its md5 matches (`6b363141...`).
 
+**Chinese menu font (v2.4.5).** In the player's `font_sub.bin` (md5 `f67fafba...`) two glyphs have an extra contour
+with no area: 核 U+6838 a flat 9-point line at y -34, x 186-207 (256 units per em), under the bottom right stroke;
+獛 U+735B a vertical 7-point line at x 255, y 70-190. Common renderers (FreeType) draw nothing for it; the player's
+rasterizer draws a 1-pixel line (seen under every 核 on the TV with a Chinese menu language, subtitles and menus).
+No other glyph of `font_sub.bin`, `font_jp.bin`, `font_rus.bin` or the shipped `font.bin` has such a line (only
+1-point contours and 2-unit ones in three Hangul glyphs, too small to show). `src/subtitles/mkfontsub.py` removes the
+two contours: each glyph is rewritten in its own place (shorter, zero padding up to the next glyph), so the file
+length and `loca` stay; the glyf table checksum and `head.checkSumAdjustment` are updated. It writes only the changed
+ranges (`font_sub.patch`, 828 bytes: 2200800:340, 3203944:480, 156:4, 336:4). `install.sh` copies the player's file,
+writes the ranges with `dd` and keeps it only when the md5 is `d9bb8259...`; the boot wrapper links it into `/res`
+like `font.bin`. Checked on the studio 203 with Simplified Chinese menus: 核 without the line in subtitles, menus
+unchanged.
+
 ## Part 1g: player program, ISO files under Music (v2.2.0)
 
 `libplb` classes files by extension (table 0x11dd124, 0x53 entries of 20 bytes; class 2 audio, 4 photo, 8 video; type
