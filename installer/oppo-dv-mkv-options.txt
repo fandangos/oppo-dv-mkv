@@ -96,6 +96,15 @@ uop_free = off
 #   on takes effect after a restart. Idea and places: autoABC by DamnFine815 (MIT). RU 65-0131 player program family.
 bd_region = off
 #
+# fast_mkv = on | off
+#   Faster MKV open. The player re-runs the MKV parser's per-cluster open walk (and the per-codec cluster block
+#   scans behind it) on every open, long after the index is built: a 4K Dolby Vision MKV could take 20-30 s at
+#   "loading". on: after the index is built the walk is skipped, the hvcC / avcC codec info in the file is trusted
+#   instead of re-derived from the clusters, and the cue position of MKA (Matroska audio) files is read correctly.
+#   Such files open at once. off = the player's own walk (slow, stock). Needs the Dolby Vision MKV fix. Applied at
+#   every boot and again whenever the player reloads liblp.so; a change takes effect at the next file.
+fast_mkv = on
+#
 # ext_subs = on | off
 #   External subtitles of disc images (ISO) and Blu-ray folders, next to them with the same name: several files, each
 #   its own entry in the subtitle menu named by its language, like Emby / Jellyfin / Plex name them:

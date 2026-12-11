@@ -51,6 +51,12 @@ lp_opts(){ [ -f $D/dvhook.sh ] || return 0
     [ -n "$c" ] && run dvhook "languages" sh $D/dvhook.sh langs $c
   fi
   [ -f $D/dvhook.sh ] && [ "$(opt forced_subs)" = on ] && run dvhook "forced subtitles" sh $D/dvhook.sh forced on   # MKV: forced subtitles only
+  # fast_mkv (default on): skip the per-cluster MKV open walk after the index is built, trust the hvcC / avcC codec
+  # info instead of re-scanning cluster blocks, fix the MKA cues position. fast_mkv = off: the player's own, slow way.
+  if [ -f $D/dvhook.sh ]; then
+    if [ "$(opt fast_mkv)" = off ]; then run fastmkv "fast MKV open" sh $D/dvhook.sh fast off
+    else run fastmkv "fast MKV open" sh $D/dvhook.sh fast on; fi
+  fi
   return 0; }
 lpbase(){ grep liblp.so /proc/$P/maps 2>/dev/null | awk '$2=="r-xp"{split($1,a,"-"); print a[1]; exit}'; }
 # relp: run by the liblp watcher (below, from /tmp) when liblp.so has gone or come back at another address
