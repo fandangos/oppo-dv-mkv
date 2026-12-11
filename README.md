@@ -73,6 +73,7 @@ and [External subtitles for disc images](#external-subtitles-for-disc-images-v24
 - [Oppo bugs fixed: subtitles and picture](#oppo-bugs-fixed-subtitles-and-picture)
 - [Better subtitles](#better-subtitles)
 - [MP4 files (v1.8.0)](#mp4-files-v180)
+- [Faster MKV open (v2.4.5)](#faster-mkv-open-v245)
 - [Factory menu](docs/FACTORY.md)
 - [Video options (v2.0.2)](#video-options)
 - [Setup > Extras page (v2.1.2)](#setup--extras-page-v212)
@@ -186,6 +187,7 @@ MKV fix, and every place is checked before it is written.
 | 🌗 | **Dolby Vision picture not as graded in TV-led mode**: lifted shadows not lifted, very bright scenes mapped as if dimmer, trims ignored | Dolby Vision with CM 2.9 metadata (L1 above the mastering level, positive L2 lift, L5) | ✅ same as the TV's own player | v2.0.0 | [fix 24](#24-tv-led-dolby-vision-metadata-lost-on-the-way-to-the-tv-cm-29-and-cm-40-v200) |
 | 🌗 | **CM 4.0 metadata never reaches the TV** (the TV falls back to the CM 2.9 trims) | Dolby Vision with CM 4.0 metadata (L3, L8, L9, L11, L254) | ✅ sent to the TV | v2.0.0 | [fix 24](#24-tv-led-dolby-vision-metadata-lost-on-the-way-to-the-tv-cm-29-and-cm-40-v200) |
 | ⏳ | **Player hangs at the loading screen** (50 / 75 / 100 %) of the next file, until it is power-cycled | any file started after an MP4 with audio was stopped | ✅ starts | v2.0.1 | [fix 25](#25-player-hangs-at-the-next-file-after-an-mp4-was-stopped-v201) |
+| ⏱️ | **A big MKV took 20–30 s to open** ("loading"): the per-cluster open walk re-ran on every open, long after the index was built | big MKV files, most of all 4K Dolby Vision | ✅ opens at once, with the option `fast_mkv` | v2.4.5 | [Faster MKV open](#faster-mkv-open-v245) |
 | 🎞️ | **25 and 30 frames/s films played at 50 / 60 Hz**: the player takes every such file for interlaced | HD H.264 and HEVC in MKV and MP4, at 25, 29.97 or 30 frames/s | ✅ 25 / 30 Hz with the option `native_25p`; real 1080i still at 50 / 60 Hz | v2.0.2 | [fix 27](#27-25-and-30-framess-files-played-at-50--60-hz-v202) |
 | ⏹️ | **Playback stops about a second after it starts** | Dolby Vision profile 7 MP4 (both layers in one track) from x265, several frames per chunk | ✅ plays, with FEL | v2.0.1 | [fix 26](#26-profile-7-mp4-stops-a-second-after-it-starts-v201) |
 | 🙈 | **No subtitles at all** in most ordinary MP4 films | MP4 with 2+ audio and 2+ subtitle tracks, or big low-bitrate files | ✅ shown | v1.8.0 | [fix 15](#15-mp4-subtitles-hidden-by-the-bad-interleave-mode-v180) |
@@ -349,6 +351,25 @@ track with the **Forced** flag (MKVToolNix "Forced display") in the Subtitle Lan
 track for the lines in another language; when the file has no such track, subtitles start **off**. Subtitles chosen
 from the menu while the film plays are not changed. MP4 files have no forced flag and are not affected. Needs the RU
 65-0131 player program family (like the Extras page); on other programs the subtitle start stays the player's own.
+
+## Faster MKV open (v2.4.5)
+
+Opening a big MKV could take the player **20–30 seconds at "loading"**, most of it on 4K Dolby Vision files: for
+every file it opens, the MKV parser in `liblp.so` walks the clusters again long after the MKV index (the Cues) has
+been built, and behind that walk it re-derives the `hvcC` / `avcC` codec info from the cluster blocks, although the
+file already carries it in the track header. With the option `fast_mkv` (**on** by default), three RAM patches in
+`liblp.so` (armed together, as one group) cut this:
+
+- **The per-cluster open walk is skipped** once the index is built: the parser goes straight to where it continues
+  without it.
+- **The `hvcC` / `avcC` codec info is trusted** instead of re-scanning cluster blocks for it.
+- **MKA files** (Matroska audio): the cue position is read correctly, where the stock code zeroed it.
+
+A 4K Dolby Vision MKV that took 20–30 s to open starts **at once**. `fast_mkv = off` puts the player's own way back
+(edit `oppo-dv-mkv-options.txt` and run the installer again, see [Video options](#video-options); a change takes
+effect at the next file). The patches are part of `dvhook.sh`, applied at every boot and again whenever the player
+reloads `liblp.so`; they only need the `liblp.so` md5 to match, so they run wherever the Dolby Vision MKV fix runs.
+Technical details: [docs/TECHNICAL.md](docs/TECHNICAL.md), Part 1h.
 
 ## Video options
 
@@ -717,7 +738,8 @@ is running). Each part is checked on its own: the installer installs the parts t
 writes why.
 
 - **`liblp.so` is byte-identical in all seven regional v65 firmwares** (default/US, EU, AU, CN, JP, RU, TW). The
-  installer requires its md5 to be `e39b358c5b0948933f49fd3099f81114`.
+  installer requires its md5 to be `e39b358c5b0948933f49fd3099f81114`. Everything that patches `liblp.so` (the
+  Dolby Vision fix, the faster MKV open) needs only this md5 and runs on every player the fix supports.
 - **The `bdpdrv1` video driver is verified in memory** before anything is written. The installer and the patcher
   check:
   - its load address;
@@ -763,6 +785,9 @@ offline check of each part's code places in every program listed in `src/porting
 fix, subtitles and factory menu are in the table above). A ✅ means the part is
 installed and runs. A ❓ means the code places match but the part was never tried on a player of that region, and it
 also needs the jailbreak's extra code segment.
+
+The faster MKV open (`fast_mkv`) is not in the table: it patches `liblp.so` only, like the Dolby Vision fix itself,
+so it runs wherever that fix runs.
 
 | Part (option) | RU 65-0131 family: RU, USA jailbreak, jb_overlay V3 | EU, CN, TW, AU | JP, US | Cambridge CXUHD |
 |---|---|---|---|---|
@@ -2166,6 +2191,10 @@ requests.
   - **HDR10+ stuttered every 2-3 seconds with some files** (HDR10+ profile B releases): when a keyframe carried the
     HDR10+ data before the mastering display data, the player sent that keyframe as HDR10, so the TV switched HDR10+
     off and on again. It stays HDR10+ now (`hdr10p.sh`).
+  - **A big MKV took 20-30 s to open** (most of all 4K Dolby Vision files): the parser's per-cluster open walk
+    re-ran on every open, long after the index was built, and re-derived the hvcC / avcC codec info from cluster
+    blocks. It is skipped now and the codec info is trusted; MKA cue positions are fixed too. New option
+    `fast_mkv`, on by default (`fast_mkv = off`: the player's own way).
   - **No loud buzz or beep at the restart after an install:** the player mutes itself right before it restarts; the
     sound is back after the restart.
   - **An update keeps the language list:** the empty `oppo-dv-mkv-languages.txt` in every zip replaced the list on

@@ -451,6 +451,52 @@ file's first subtitle track (checked with a file whose first track is French: st
 `zt` (Hant, TW, HK, MO); `dvhook.sh langs` turns `zh`, `zh-cn` into `zs` and `zh-tw` into `zt`, `chi` stays `zh`
 (Chinese tracks without a tag). The menus still get the plain language codes.
 
+## Part 1h: liblp.so — MKV open/index walk skip (`fast_mkv`, v2.4.5)
+
+Opening an MKV file re-ran `mrMkvReadSegment`'s per-cluster walk on **every** open, long after the MKV index (the
+Cues) had been built: the walk went over the clusters again, and behind it the per-codec cluster block scans
+re-derived the `hvcC` / `avcC` codec private data that the file's TrackEntry already carries. A big 4K Dolby Vision
+MKV spent 20-30 s at "loading" on this. Three RAM patches cut it, armed together as one group by
+`dvhook.sh fast on` (the `fast_mkv` option, on by default; `fast_mkv = off` puts the stock way back, also on a
+player where the page is already open: `dvhook.sh fast off` restores all four places). The stubs are raw ARM code
+held in `mkinstall.py` (no build inputs; every branch PC-relative, so they work at any address liblp.so is loaded
+at, also when the relp watcher re-applies them after a disc play). They sit in liblp's own code padding, which is
+all zeros in the file:
+
+| Place | Stock | Patch |
+|---|---|---|
+| site `0x3c64c4` | `add r0, sp, #0x78` | `b 0x10144` |
+| site `0x3c64e0` | `bl 0x14d2e8` (avcC cluster block scan) | `bl 0x101ac` |
+| site `0x3c6a04` | `bl 0x162ff0` (hvcC cluster block scan) | `bl 0x101c8` |
+| site `0x3c62d0`, 8 bytes | `mov r2, #0; mov r3, #0` | `strd r2, r3, [r3, #0x60]; nop` |
+
+**Walk-exit trampoline (`0x10144`, 100 bytes).** The site stands before the walk call: its two original
+instructions (`add r0, sp, #0x78`; `strb r2, [sp, #0xd0]`), then `bl 0x3b3c04` (the walk) and `b 0x3c550c` (past
+it). The trampoline reads the parser's state (`ldrb` at `[r3, #0x37]` and `[r3, #0x105]`, both must be 1: the index
+is built) and, when it is, stores zeros to the walk's output words (`[sp, #0x78]`, `[sp, #0x7c]`) and branches
+straight to `0x3c550c`: the walk never runs. When a flag is not set it runs the site's original two instructions
+and the `bl 0x3b3c04` itself (a copy at the end of the stub, branch-verified against the site) and continues at
+`0x3c550c`, so the stock path is byte-for-byte the stock one. The stub's own branches all point inside the stub or
+at the site's two known targets (`0x3b3c04`, `0x3c550c`), and `mkinstall.py` re-encodes and re-checks the site's
+branch (must land exactly on `0x10144`).
+
+**Codec-info stubs (`0x101ac` / `0x101c8`, 24 bytes each).** The two `bl` sites call the per-codec cluster block
+scans (H.264 at `0x14d2e8`, H.265 at `0x162ff0`). The stubs set the parser's codec-private-parsed flag
+(`[r3, #0x102]` for H.264, `[r3, #0x103]` for H.265), return 0 in `r0` and end with `bx lr`: the codec info comes
+from the file's own `hvcC` / `avcC`, which the parser already read, and no cluster block is scanned.
+
+**MKA cues position (`0x3c62d0`).** The stock code zeroed the `r2`/`r3` pair that carries the cues position, so an
+MKA (Matroska audio) file had no cues position and could not use its index. The one 8-byte write puts a
+`strd r2, r3, [r3, #0x60]` (the pair stored where it belongs) in the place of the two zeroing `mov`s, with a `nop`
+behind it.
+
+In `dvhook.sh` the group has its own state machine (`fmstate`/`fmon`/`fmoff`), independent of the Dolby Vision
+patch state: three stub caves (zeros-or-ours before a write, read back after it), three 4-byte sites and one 8-byte
+site, each read back after the write; `fmstate` reports `ok` / `on` / unexpected (and aborts the group on anything
+unexpected, the same model as `state`). `dvmkv.sh` runs `fast on`/`fast off` per the `fast_mkv` option in
+`lp_opts`, which runs at boot and again whenever the relp watcher has re-loaded liblp.so; `restore` (the full
+`off`) includes the group, so `fast_mkv` never survives a `dvhook.sh off`.
+
 ## Part 2: bdpdrv1 (profile 7)
 
 ### Firmware facts that matter

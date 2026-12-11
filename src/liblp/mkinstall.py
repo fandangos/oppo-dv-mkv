@@ -86,6 +86,35 @@ QATW = [(0xa72d28, '1c1f224050502528', '1c1f224043432528'),   # codes 2..9: 6, 7
         (0xa72d40, '5050505050505050', '2850505050505050'),   # codes 0x1a..0x21: 0x1a -> the "MP3" case (0x28)
         (0xa72d78, '04a8364922e004a8', '04a8dff8d8f004a8')]   # ldr r1, [pc, #0xd8]; b -> ldr.w pc, [pc, #0xd8]
 QATL, QATLV = 0xa72e54, 0xd60d6b                               # that literal: "MP3" -> qatstub's entry (+12, Thumb)
+# fast_mkv (v2.4.5): opening an MKV re-ran mrMkvReadSegment's per-cluster walk (and the per-codec cluster block
+# scans behind it) long after the index had been built, so a 4K DV MKV took 20-30 s to open. Three RAM patches,
+# armed together by "dvhook.sh fast on" (the fast_mkv option; off = stock): A skips the walk once the index is
+# built, B trusts the hvcC / avcC codec info instead of re-scanning cluster blocks, C fixes the MKA cues position.
+# Stubs: ARM, position-independent (every branch PC-relative, re-checked against the sites below), parked in
+# liblp's own code padding (all zeros in the file). C sites and stub bytes validated against liblp e39b358c.
+FM1, FM1_LEN = 0x10144, 100                              # cave: walk-exit trampoline (site 0x3c64c4: b FM1)
+FM2, FM2_LEN = 0x101ac, 24                               # cave: avcC codec-info stub (site 0x3c64e0: bl FM2)
+FM3, FM3_LEN = 0x101c8, 24                               # cave: hvcC codec-info stub (site 0x3c6a04: bl FM3)
+FM1_ORIG = FM2_ORIG = FM3_ORIG = '00' * 16               # all three caves: zero padding in the file
+FM1_B = bytes.fromhex('004e02e3043096e73700d3e5010050e30f00001a0501d3e5010050e30c00001a0e190fe3041040e3'
+                      '0100d3e7000050e30700001a722e02e30200d6e7000050e30300001a0000a0e378008de57c008de5'
+                      'dcd40eea78008de2d028cde1978e0eeabd8d40ea')
+FM2_B = bytes.fromhex('004e02e3043096e70120a0e30221c3e50000a0e31eff2fe1')
+FM3_B = bytes.fromhex('004e02e3043096e70120a0e30521c3e50000a0e31eff2fe1')
+# fast_mkv code sites: (VA, original 4 bytes, new 4 bytes)
+fmsites = [(0x3c64c4, 0xe28d0078, 0xeaf1271e),           # add r0, sp, #0x78 -> b FM1 (walk skip)
+           (0x3c64e0, 0xebf61b80, 0xebf12731),           # bl 0x14d2e8 (avcC cluster block scan) -> bl FM2
+           (0x3c6a04, 0xebf67179, 0xebf125ef)]           # bl 0x162ff0 (hvcC cluster block scan) -> bl FM3
+# fast_mkv 8-byte site: MKA cues position: mov r2, #0; mov r3, #0 -> ldrd r2, r3; nop (written as one unit)
+fmw8 = (0x3c62d0, '0020a0e30030a0e3', 'd026c3e10000a0e1')
+def _btgt(word, src):   # a site's (bl/b) target, to pin each stub to its site
+    off = word & 0xFFFFFF
+    return src + 8 + (off - (1 << 24) if off >= (1 << 23) else off) * 4
+assert len(FM1_B) == FM1_LEN and len(FM2_B) == FM2_LEN and len(FM3_B) == FM3_LEN
+assert FM1 + FM1_LEN <= FM2 and FM2 + FM2_LEN <= FM3     # the three caves do not overlap
+assert FM1_ORIG == FM2_ORIG == FM3_ORIG == '00' * 16
+assert _btgt(0xeaf1271e, 0x3c64c4) == FM1 and _btgt(0xebf12731, 0x3c64e0) == FM2 and _btgt(0xebf125ef, 0x3c6a04) == FM3
+assert bytes.fromhex(fmw8[1]) == b'\x00\x20\xa0\xe3\x00\x30\xa0\xe3'
 assert len(blob) <= 0x400 and len(blob2) <= CAVE2_LEN and len(blob3) <= CAVE3_LEN and len(blob4) <= CAVE4_LEN and len(blob5) <= CAVE5_LEN and len(blob6) <= CAVE6_LEN and len(blob7) <= CAVE7_LEN and len(blob8) <= CAVE8_LEN and len(blob9) <= CAVE9_LEN and len(blob10) <= CAVE10_LEN and len(blob11) <= CAVE11_LEN and 0x757cd4 <= NLONG and NLONG + 25 <= ML and ML + MLLEN <= ST and ST + STLEN <= NSHORT and NSHORT + 16 <= JC and JC + JCLEN <= ST2 and ST2 + ST2LEN <= NWIDE and NWIDE + 50 <= 0x758000
 hx = lambda b: ''.join('\\x%02x' % c for c in b)
 
@@ -217,15 +246,16 @@ RELOC_VA = 0x6e25c0
 RELOC_RAW = struct.pack('<I', [o for va, o, n in data if va == RELOC_VA][0][-1]).hex()
 assert RELOC_RAW == '64ac1400'
 rows = [(va, o.hex(), n.hex(), hx(o), hx(n)) for va, o, n in code]
+frows = [(va, o.to_bytes(4, 'little').hex(), n.to_bytes(4, 'little').hex(), hx(o.to_bytes(4, 'little')), hx(n.to_bytes(4, 'little'))) for va, o, n in fmsites]
 
 out = f'''#!/bin/sh
 # oppo-dv-mkv: Dolby Vision from MKV (P5/P8 single layer, P7 BL+EL single track; dvcC/dvvC-detected) and from MP4
 # with a dvvC box (profile 8); MP4 audio/subtitle languages and tx3g text subtitles; MKV VobSub palette fixes -
 # RAM patch for liblp.so.
-# usage: on|off|status|langs CODE...|hvcc on|off|scan on|off|dv on|off|forced on|off  (langs: MP4/MKV audio/subtitle language list; forced: MKV forced subtitles only; hvcc: DV
+# usage: on|off|status|langs CODE...|hvcc on|off|scan on|off|dv on|off|forced on|off|h10 on|off dv|hdr10plus|fsaddr|mkv|atmos|fast on|off|txt  (langs: MP4/MKV audio/subtitle language list; forced: MKV forced subtitles only; hvcc: DV
 # also for MKVs whose hvcC has no VPS/SPS/PPS, only once hvccfix.sh is on; scan: tell the player which MKV/MP4 videos are
 # progressive, so HD 25/29.97/30 frames/s is not taken for interlaced - the native_25p option; dv off: no Dolby Vision
-# from MKV, the player's own way, everything else stays - the dv_mkv option)
+# from MKV, the player's own way, everything else stays - the dv_mkv option; fast: the fast_mkv option, faster MKV open)
 export PATH=/bin:/sbin:/usr/bin:/usr/sbin:/usr/local/bin
 LIB_MD5=e39b358c5b0948933f49fd3099f81114
 [ "$(md5sum /usr/local/lib/liblp.so | cut -d' ' -f1)" = $LIB_MD5 ] || {{ echo "liblp md5 mismatch"; exit 1; }}
@@ -328,7 +358,42 @@ restore(){{ for e in $SITES; do a=$((B + ${{e%%:*}})); r=${{e#*:}}; [ "$(rd $a 4
   rowsite && case $(rd $ROW 8) in $ROW1) wv $ROW 0xd0f42c00; wv $((ROW + 4)) 0xa8264b07; wv $((ROW + 8)) 0x4b07781a;; esac
   [ "$(rd $RS 4)" = 52524f57 ] && wv $((RS + 4)) 0
   T=$((STRT + 936 * 48))
-  ours "$(rd $T 4)" {NWIDE:#x} && [ -f /tmp/dvhook-s936.bin ] && dd if=/tmp/dvhook-s936.bin of=$M bs=1 seek=$T conv=notrunc 2>/dev/null; }}
+  ours "$(rd $T 4)" {NWIDE:#x} && [ -f /tmp/dvhook-s936.bin ] && dd if=/tmp/dvhook-s936.bin of=$M bs=1 seek=$T conv=notrunc 2>/dev/null
+  fmoff; }}
+# fast_mkv: skip the per-cluster MKV open walk once the index is built, trust the hvcC / avcC codec info the walk
+# would re-derive, and fix the MKA cues position (the fast_mkv option; the fast on|off subcommand). Three stubs in
+# liblp's code padding (zeros in the file) + three 4-byte sites + one 8-byte pair; every branch is PC-relative, so
+# it all works at any address liblp.so is loaded at. fmstate: ok (all stock) / on / unexpected (exit 1).
+FM1S='{hx(FM1_B)}'
+FM2S='{hx(FM2_B)}'
+FM3S='{hx(FM3_B)}'
+FSITES="{' '.join(f'{va:#x}:{o}:{n}' for va, o, n, _, _ in frows)}"
+FW8O={fmw8[1]}; FW8N={fmw8[2]}
+fesc(){{ case $1 in {' '.join(f"{r[1]}) echo '{r[3]}';; {r[2]}) echo '{r[4]}';;" for r in frows)} esac; }}
+fmstate(){{ s=ok; for e in $FSITES; do a=$((B + ${{e%%:*}})); r=${{e#*:}}; c=$(rd $a 4); [ "$c" = "${{r#*:}}" ] && {{ s=on; continue; }}; [ "$c" = "${{r%%:*}}" ] && continue; echo "fast site ${{e%%:*}} has unexpected $c"; return 2; done
+  c=$(rd $((B + {fmw8[0]:#x})) 8); [ "$c" = $FW8N ] && s=on || {{ [ "$c" = $FW8O ] || {{ echo "fast site {fmw8[0]:#x} has unexpected $c"; return 2; }}; }}
+  c=$(rd $((B + {FM1:#x})) 16); [ "$c" = {FM1_ORIG} ] || [ "$c" = {FM1_B[:16].hex()} ] || {{ echo "fast cave {FM1:#x} has unexpected $c"; return 2; }}
+  c=$(rd $((B + {FM2:#x})) 16); [ "$c" = {FM2_ORIG} ] || [ "$c" = {FM2_B[:16].hex()} ] || {{ echo "fast cave {FM2:#x} has unexpected $c"; return 2; }}
+  c=$(rd $((B + {FM3:#x})) 16); [ "$c" = {FM3_ORIG} ] || [ "$c" = {FM3_B[:16].hex()} ] || {{ echo "fast cave {FM3:#x} has unexpected $c"; return 2; }}
+  echo $s; }}
+fmon(){{ st=$(fmstate) || {{ echo "$st"; return 1; }}
+  [ "$st" = on ] && {{ echo "fast MKV open: already on"; return 0; }}
+  printf "$FM1S" | dd of=$M bs=1 seek=$((B + {FM1:#x})) conv=notrunc 2>/dev/null
+  [ "$(rd $((B + {FM1:#x})) {FM1_LEN})" = "{FM1_B.hex()}" ] || {{ echo "fast stub verify failed (walk skip)"; return 1; }}
+  printf "$FM2S" | dd of=$M bs=1 seek=$((B + {FM2:#x})) conv=notrunc 2>/dev/null
+  [ "$(rd $((B + {FM2:#x})) {FM2_LEN})" = "{FM2_B.hex()}" ] || {{ echo "fast stub verify failed (avcC)"; return 1; }}
+  printf "$FM3S" | dd of=$M bs=1 seek=$((B + {FM3:#x})) conv=notrunc 2>/dev/null
+  [ "$(rd $((B + {FM3:#x})) {FM3_LEN})" = "{FM3_B.hex()}" ] || {{ echo "fast stub verify failed (hvcC)"; return 1; }}
+  for e in $FSITES; do a=$((B + ${{e%%:*}})); r=${{e#*:}}; [ "$(rd $a 4)" = "${{r%%:*}}" ] && w4 $a "$(fesc ${{r%%:*}})"; done
+  [ "$(rd $((B + {fmw8[0]:#x})) 8)" = $FW8O ] && w8 {fmw8[0]:#x} '{hx(bytes.fromhex(fmw8[2]))}'
+  [ "$(rd $((B + {fmw8[0]:#x})) 8)" = $FW8N ] || {{ echo "fast site {fmw8[0]:#x} verify failed"; return 1; }}
+  echo "fast MKV open ON"; }}
+fmoff(){{ for e in $FSITES; do a=$((B + ${{e%%:*}})); r=${{e#*:}}; [ "$(rd $a 4)" = "${{r#*:}}" ] && w4 $a "$(fesc ${{r%%:*}})"; done
+  [ "$(rd $((B + {fmw8[0]:#x})) 8)" = $FW8N ] && w8 {fmw8[0]:#x} '{hx(bytes.fromhex(fmw8[1]))}'
+  [ "$(rd $((B + {FM1:#x})) {FM1_LEN})" = "{FM1_B.hex()}" ] && printf '{hx(bytes(FM1_LEN))}' | dd of=$M bs=1 seek=$((B + {FM1:#x})) conv=notrunc 2>/dev/null
+  [ "$(rd $((B + {FM2:#x})) {FM2_LEN})" = "{FM2_B.hex()}" ] && printf '{hx(bytes(FM2_LEN))}' | dd of=$M bs=1 seek=$((B + {FM2:#x})) conv=notrunc 2>/dev/null
+  [ "$(rd $((B + {FM3:#x})) {FM3_LEN})" = "{FM3_B.hex()}" ] && printf '{hx(bytes(FM3_LEN))}' | dd of=$M bs=1 seek=$((B + {FM3:#x})) conv=notrunc 2>/dev/null
+  return 0; }}
 case "$1" in
 on)
   st=$(state) || {{ echo "$st"; exit 1; }}
@@ -483,11 +548,18 @@ atmos)   # MP4 Dolby Digital Plus Atmos (mp4.c struct jc): parser, moov count, p
   echo "jc=$(rd $((B + {JC:#x})) {JCLEN}) long=$(rd $((B + {NLONG:#x})) 24) short=$(rd $((B + {NSHORT:#x})) 16)";;
 txt)     # text subtitle counters: lines cleaned, lines at the top + 0x10000 x external UTF-8 files, last decoder
   echo "txt=$(rd $((B + {ST2 + 0x134:#x})) 16)";;
+fast)    # fast_mkv option group: skip the per-cluster MKV open walk, trust hvcC / avcC codec info, MKA cues
+  [ "$(state)" = ok ] || echo "note: the Dolby Vision patch itself is not on (fast MKV open does not need it)"
+  case "$2" in
+    on) fmon;;
+    off) fmoff; echo "fast MKV open OFF";;
+    *) echo "usage: fast on|off"; exit 1;;
+  esac;;
 off)
   restore
   echo "dvhook OFF";;
 esac
-echo "sites=$(state) state=$(rd $((B + {ST:#x})) {STLEN}) mp4=$(rd $((B + {ST2 + 0x84:#x})) 4)/$(rd $((B + {ST2 + 0xb0:#x})) 32)/$(rd $((B + {ST2 + 0xd0:#x})) 16)"
+echo "sites=$(state) fast=$(fmstate) state=$(rd $((B + {ST:#x})) {STLEN}) mp4=$(rd $((B + {ST2 + 0x84:#x})) 4)/$(rd $((B + {ST2 + 0xb0:#x})) 32)/$(rd $((B + {ST2 + 0xd0:#x})) 16)"
 '''
 open('build/dvhook.sh', 'w').write(out)
 print('ok', [(hex(r[0]), r[1], r[2]) for r in rows], [(hex(v), [hex(o) for o in os_], hex(n)) for v, os_, n in data])
